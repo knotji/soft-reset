@@ -146,7 +146,8 @@ async function ask(model: string, key: string, input: string, end: AbortSignal):
     })
   });
   if (!response.ok) throw new Error(String(response.status));
-  const { steps = [] } = (await response.json()) as { steps?: Step[] };
+  // A broken reply must not put a piece of itself, and so perhaps of the visitor's words, into the error that gets logged.
+  const { steps = [] } = (await response.json().catch(() => Promise.reject(new Error("bad envelope")))) as { steps?: Step[] };
   const text = steps
     .filter((step) => step.type === "model_output")
     .flatMap((step) => step.content ?? [])

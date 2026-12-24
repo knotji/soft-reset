@@ -30,10 +30,14 @@ export async function POST(request: Request) {
   try {
     const card = await writeCard(mood, text.trim(), request.signal);
     card ? tally.gemini++ : tally.person++;
+    tally.streak = 0;
     count(card ? "cards" : "person");
     return say(200, card ?? { needsPerson: true });
   } catch (error) {
+    // A visitor who walked away mid-request is not Gemini failing.
+    if (request.signal.aborted) return say(503, { problem: "busy" });
     tally.busy++;
+    tally.streak++;
     count("ready");
     // Never log what the visitor wrote.
     console.error("[card]", (error as Error).message);

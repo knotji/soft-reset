@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Blob from "@/components/Blob";
 import Install, { useOffline } from "@/components/Install";
+import Leave, { useInApp } from "@/components/Leave";
 import type { Card } from "@/lib/gemini";
 import { mayNeedPerson, needsPerson } from "@/lib/help";
+import { asData } from "@/lib/inapp";
 import { moods } from "@/lib/moods";
 import { drawPicture } from "@/lib/picture";
 import { round, shapes } from "@/lib/shape";
@@ -27,7 +30,7 @@ const LONGEST = 25_000;
 const OURS = { ours: true };
 const WHY = {
   busy: "ตอนนี้ยังเขียนการ์ดใบใหม่ให้ไม่ได้ เลยหยิบใบที่เราเขียนไว้มาให้ก่อน",
-  often: "กดมาหลายใบเลย ขอพักสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
+  often: "ตอนนี้มีคนขอการ์ดเข้ามาเยอะ ขอพักสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
   offline: "ตอนนี้ไม่มีเน็ต เลยหยิบใบที่เราเขียนไว้มาให้ก่อน"
 };
 
@@ -51,15 +54,17 @@ const keep = (last: Kept) => {
 const dateOf = (day: number) => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "long", year: "numeric" }).format(day);
 const wait = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 
-/** Breaks lines only between phrases, never inside one. */
-const Phrases = ({ children }: { children: string }) =>
-  th(children)
-    .split(" ")
-    .map((phrase, index) => (
-      <span key={index}>
-        <span className="phrase">{phrase}</span>{" "}
-      </span>
-    ));
+const parts = (text: string) => th(text).split(" ");
+const turn = (n: number) => ({ "--n": n }) as CSSProperties;
+/** Breaks lines only between phrases, never inside one. With `from`, each phrase arrives in its turn. */
+const Phrases = ({ children, from }: { children: string; from?: number }) =>
+  parts(children).map((phrase, index) => (
+    <span key={index}>
+      <span className="phrase" style={from === undefined ? undefined : turn(from + index)}>
+        {phrase}
+      </span>{" "}
+    </span>
+  ));
 
 /** Tells the server that something happened, as a number only. `once` keeps it to one per browser tab. */
 const tell = (what: string, once = true) => {
@@ -95,7 +100,12 @@ export default function Reset() {
     document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
   }, []);
 
-  const show = useCallback((next: Kept) => {
+  // The card on screen, for phones that refuse to store anything: closing the picture must still find it.
+  const [slow, setSlow] = useState(false);
+  const shown = useRef<Kept | null>(null);
+  const show = useCallback((next: Kept, isNew = false) => {
+    shown.current = next;
+    setSlow(isNew);
     setKept(next);
     setMood(next.mood);
     setPhase("card");
@@ -109,7 +119,8 @@ export default function Reset() {
       asking.current?.abort();
       const saved = read();
       setLast(saved);
-      if (location.hash === "#card" && saved) show(saved);
+      const card = saved ?? shown.current;
+      if (location.hash === "#card" && card) show(card);
       else if (location.hash === "#person") setPhase("person");
       else {
         // A refresh in the middle of the breath starts over.
@@ -139,6 +150,11 @@ export default function Reset() {
   useEffect(() => {
     document.documentElement.style.background = look.page;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", look.page);
+    // Another page of the site, the about page for one, must not inherit a feeling's colours.
+    return () => {
+      document.documentElement.style.background = "";
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", moods[0].page);
+    };
   }, [look]);
 
   const press = async () => {
@@ -189,7 +205,7 @@ export default function Reset() {
     const next = { mood, told, day: Date.now() };
     keep(next);
     history.replaceState(history.state, "", "#card");
-    go(() => show(next));
+    go(() => show(next, true));
   };
 
   const home = () => {
@@ -201,14 +217,21 @@ export default function Reset() {
   };
 
   const able = mood > 0 || text.trim() !== "";
+  // The card's words arrive phrase by phrase: its name, the message, then the small thing to try. All within about three seconds.
+  // Only a card that has just been written arrives slowly. One opened again is simply there.
+  const tinyAt = kept ? 3 + parts(kept.told.words).length : 0;
+  const turns = kept && slow ? tinyAt + parts(kept.told.tiny).length : 0;
+  const at = (n: number) => (slow ? turn(n) : undefined);
+  const late = slow ? " late" : "";
   return (
     <main
       ref={main}
       className={phase}
-      style={{ "--page": look.page, "--card": look.card, "--ink": look.ink, "--body": look.body } as CSSProperties}
+      style={{ "--page": look.page, "--card": look.card, "--ink": look.ink, "--body": look.body, "--end": turns, "--step": `${Math.min(0.42, 3 / Math.max(turns, 1)).toFixed(3)}s` } as CSSProperties}
     >
       {phase === "home" && (
         <div className="ask">
+          <Leave />
           <h1 tabIndex={-1}>วันนี้ใจเป็นยังไง</h1>
           <p className="lead">
             <Phrases>ไม่ต้องตอบให้เก่งก็ได้ เลือกสักอย่าง แล้วรับข้อความเล็ก ๆ ไว้กอดใจ</Phrases>
@@ -241,10 +264,17 @@ export default function Reset() {
         {phase === "home" && <span style={{ color: look.label }}>{able ? "กดลงมาเบา ๆ".replace(" ๆ", "\u00a0ๆ") : "เลือกที่ใกล้ใจที่สุด"}</span>}
       </button>
 
-      {phase === "home" && last && (
-        <button className="quiet last" onClick={() => (history.pushState(OURS, "", "#card"), go(() => show(last)))}>
-          ดูการ์ดใบล่าสุด
-        </button>
+      {phase === "home" && (
+        <div className="under">
+          {last && (
+            <button className="quiet" onClick={() => (history.pushState(OURS, "", "#card"), go(() => show(last)))}>
+              ดูการ์ดใบล่าสุด
+            </button>
+          )}
+          <p className="tiny">
+            <Link href="/about">Soft Reset คืออะไร</Link>
+          </p>
+        </div>
       )}
 
       {phase === "breath" && <Breath ready={ready} skip={() => hurry.current()} />}
@@ -253,12 +283,16 @@ export default function Reset() {
         <>
           <article>
             <h1 tabIndex={-1}>
-              <span className="name">{th(kept.told.name)}</span>
-              <Phrases>{kept.told.words}</Phrases>
+              <span className="name phrase" style={at(0)}>
+                {th(kept.told.name)}
+              </span>
+              <Phrases from={slow ? 1 : undefined}>{kept.told.words}</Phrases>
             </h1>
-            <h2>ลองทำตอนนี้ ถ้าพอมีแรง</h2>
+            <h2 className="phrase" style={at(tinyAt - 1)}>
+              ลองทำตอนนี้ ถ้าพอมีแรง
+            </h2>
             <p>
-              <Phrases>{kept.told.tiny}</Phrases>
+              <Phrases from={slow ? tinyAt : undefined}>{kept.told.tiny}</Phrases>
             </p>
           </article>
           {kept.told.why && (
@@ -275,7 +309,7 @@ export default function Reset() {
               )}
             </p>
           )}
-          <Keep key={kept.day} kept={kept}>
+          <Keep key={kept.day} kept={kept} late={late}>
             {able && (
               <button className="quiet" onClick={() => void press()}>
                 ขออีกใบ
@@ -285,17 +319,17 @@ export default function Reset() {
               เลือกใหม่
             </button>
           </Keep>
-          <div className="foot">
+          <div className={`foot${late}`}>
             <Install />
             <p className="note">
-              <Phrases>ถ้าช่วงนี้ใจหนักจนอยากมีคนฟัง</Phrases>
-              <span className="phrase">
-                โทร <a href="tel:1323">1323</a> ได้เลยนะ
-              </span>{" "}
-              <Phrases>สายด่วนสุขภาพจิต ฟรี ทั้งวันทั้งคืน</Phrases>
-            </p>
-            <p className="note">
               <Phrases>{`${kept.told.why ? "การ์ดใบนี้เราเขียนเอง" : "การ์ดใบนี้ Gemini เขียน"} ตั้งใจให้เป็นเพื่อน ไม่ได้ตัดสินว่าคุณเป็นยังไง`}</Phrases>
+            </p>
+            <p className="tiny">
+              <Phrases>ถ้าใจหนักจนอยากมีคนฟัง</Phrases>
+              <span className="phrase">
+                สายด่วนสุขภาพจิต <a href="tel:1323">1323</a>
+              </span>{" "}
+              <Phrases>ฟรี ทั้งวันทั้งคืน</Phrases>
             </p>
           </div>
         </>
@@ -356,12 +390,13 @@ function Breath({ ready, skip }: { ready: boolean; skip: () => void }) {
   );
 }
 
-function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
+function Keep({ kept, late, children }: { kept: Kept; late: string; children: React.ReactNode }) {
   const [file, setFile] = useState<File | null>(null);
   const [showing, setShowing] = useState("");
   const [failed, setFailed] = useState(false);
   const sheet = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const inside = useInApp();
   const { name, words, tiny } = kept.told;
 
   // Ready before the tap: phones only open the share sheet straight after one.
@@ -374,7 +409,6 @@ function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
       here = false;
     };
   }, [kept]);
-  useEffect(() => () => URL.revokeObjectURL(showing), [showing]);
   // The picture is a screen of its own: the phone's back button and Escape close it, and focus returns to the button.
   useEffect(() => {
     if (!showing) return;
@@ -403,7 +437,8 @@ function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
     }
     const url = URL.createObjectURL(file);
     // Browsers inside LINE and Instagram ignore downloads, so show the picture to press and hold.
-    if (touch) return setShowing(url);
+    // As text rather than a "blob:" address: browsers inside other apps can save that from a long press more often.
+    if (touch) return (URL.revokeObjectURL(url), setShowing(await asData(file)));
     const link = document.createElement("a");
     link.href = url;
     link.download = file.name;
@@ -413,22 +448,22 @@ function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
 
   return (
     <>
-      <div className="row">
-        <button ref={opener} className="go" onClick={save} disabled={!file}>
+      <div className={`row${late}`}>
+        <button ref={opener} className="go" onClick={() => void save()} disabled={!file}>
           เก็บการ์ดไว้
         </button>
         {children}
       </div>
       {failed && (
         <p className="note" role="alert">
-          ทำภาพการ์ดไม่สำเร็จ แต่การ์ดยังอยู่ตรงนี้นะ
+          ทำภาพการ์ดไม่สำเร็จ แต่การ์ดยังอยู่ตรงนี้นะ แคปหน้าจอเก็บไว้แทนได้
         </p>
       )}
       {showing && (
         <dialog ref={sheet} className="sheet" aria-label="ภาพการ์ดของคุณ" onClose={closeSheet}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={showing} alt={`${name} ${words} ลองทำตอนนี้ ${tiny}`} />
-          <p>กดค้างที่ภาพเพื่อบันทึกหรือส่งต่อ</p>
+          <img src={showing} width={1080} height={1920} alt={`${name} ${words} ลองทำตอนนี้ ${tiny}`} />
+          <p>{inside ? "กดค้างที่ภาพเพื่อบันทึก ถ้าเก็บไม่ได้ แคปหน้าจอนี้ไว้แทนได้นะ" : "กดค้างที่ภาพเพื่อบันทึกหรือส่งต่อ"}</p>
           <button className="go" autoFocus onClick={closeSheet}>
             กลับไปที่การ์ด
           </button>

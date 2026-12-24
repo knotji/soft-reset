@@ -38,6 +38,10 @@ textarea {
 button {
   cursor: pointer;
 }
+button,
+a {
+  touch-action: manipulation;
+}
 button:disabled {
   cursor: default;
 }
@@ -86,6 +90,67 @@ main {
 }
 .foot .note {
   margin-top: 14px;
+}
+
+/* The hotline is always there, in small print, without being the loudest thing on a calm page. */
+.tiny {
+  margin-top: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  text-align: center;
+  text-wrap: balance;
+}
+.tiny a {
+  margin: 0 -10px;
+  padding: 15px 10px;
+}
+.leave {
+  margin-bottom: 14px;
+  font-size: 14px;
+  line-height: 1.7;
+  text-align: center;
+  text-wrap: balance;
+}
+.leave .row {
+  margin-top: 0;
+}
+.leave .address {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+a.go {
+  text-decoration: none;
+}
+.about {
+  display: block;
+  max-width: 34em;
+  min-height: 0;
+  padding-top: max(40px, env(safe-area-inset-top));
+  padding-bottom: max(48px, env(safe-area-inset-bottom));
+  font-size: 17px;
+  line-height: 1.8;
+}
+.about h1 {
+  margin-bottom: 14px;
+  font-size: clamp(26px, 7vw, 32px);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.about h2 {
+  margin: 30px 0 6px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.about ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.about .row {
+  margin: 30px 0 8px;
+  justify-content: flex-start;
+}
+.about .tiny {
+  text-align: left;
 }
 
 /* Choosing a feeling */
@@ -195,8 +260,14 @@ textarea::placeholder {
 }
 
 /* One breath */
-.last {
+.under {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   margin-top: auto;
+}
+.under .tiny {
+  margin-top: 4px;
 }
 .breath {
   justify-content: center;
@@ -230,6 +301,30 @@ textarea::placeholder {
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+/* The card's words arrive one phrase after another, once the card itself has glided in. --n is a phrase's turn. */
+.card article .phrase {
+  animation: arrive 0.9s ease-out both;
+  animation-delay: calc(0.45s + var(--n, 0) * var(--step, 0.4s));
+}
+/* What follows the card waits for the last of its words. Still there to press, only not yet seen. */
+.late {
+  animation: wait 0.9s ease-out both;
+  animation-delay: calc(0.75s + var(--end, 0) * var(--step, 0.4s));
+}
+/* Hidden outright while it waits: a button nobody can see must not take a tap or the keyboard's focus. */
+@keyframes wait {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
   }
 }
 
@@ -316,6 +411,9 @@ article .go {
 }
 
 .sheet {
+  /* The picture opens from inside the waiting row and must not wait with it. */
+  visibility: visible;
+  overscroll-behavior: contain;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -402,7 +500,7 @@ article .go {
     justify-self: center;
     width: min(100%, 66svh, 430px);
   }
-  .home .last {
+  .home .under {
     grid-area: 3 / 1;
     margin-top: 14px;
   }
@@ -418,7 +516,9 @@ article .go {
 }
 @media (prefers-reduced-motion: reduce) {
   .breath .soft,
-  .pace h1 span {
+  .pace h1 span,
+  .card article .phrase,
+  .late {
     animation: none;
   }
   html,

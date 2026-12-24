@@ -37,6 +37,8 @@ const HEAVY =
   /ตาย|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม)|\b(die|dead|dying|kill|hopeless|worthless)\b/;
 // "เหนื่อยจะตาย" and "หิวแทบตาย" only mean very tired and very hungry.
 const ONLY_A_SAYING = /(จะ|แทบ|แทบจะ|เจียน|ปาง)ตาย(อยู่แล้ว)?/g;
+// But said of oneself or of a time, "จะตาย" is no saying: "คืนนี้เราจะตายแล้ว".
+const MEANT = new RegExp(`(${ME}|ตัวเอง|คืนนี้|พรุ่งนี้|วันนี้|เดี๋ยว|กำลัง|ใกล้|คง)(ก็)?จะตาย`);
 
 // Hidden marks that would split a word in two.
 const tidy = (text: string) => text.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").toLowerCase();
@@ -52,5 +54,6 @@ export const needsPerson = (text: string) => {
 /** True when the words may be about something grave. Used only when Gemini could not read them, so a ready-made card is never the answer to them. */
 export const mayNeedPerson = (text: string) => {
   const plain = tidy(text);
-  return needsPerson(plain) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
+  const joined = plain.replace(/\s+/g, "");
+  return needsPerson(plain) || MEANT.test(joined) || /ลาโลก|ตุย/.test(joined) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
 };

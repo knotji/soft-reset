@@ -3,7 +3,7 @@ import "@fontsource/kodchasan/thai-600.css";
 import "@fontsource/kodchasan/thai-500.css";
 import "@fontsource/kodchasan/latin-600.css";
 import "@fontsource/kodchasan/latin-500.css";
-import { siteDescription, siteName, siteUrl } from "@/lib/site";
+import { siteDescription, siteName, siteSearch, siteTitle, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const image = { url: "/preview.jpg", width: 1200, height: 630, alt: siteName };
@@ -12,12 +12,16 @@ export const viewport: Viewport = { themeColor: "#d5d0e8", viewportFit: "cover" 
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: siteName,
-  description: siteDescription,
+  // Search results get the longer wording. Link previews keep the short, warm one.
+  title: siteTitle,
+  description: siteSearch,
   applicationName: siteName,
+  robots: { googleBot: { "max-image-preview": "large", "max-snippet": -1 } },
+  // Set GOOGLE_SITE_VERIFICATION to prove ownership to Google Search Console without touching the code.
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   appleWebApp: { capable: true, title: siteName, statusBarStyle: "default" },
   alternates: { canonical: "/" },
-  openGraph: { title: siteName, description: siteDescription, siteName, locale: "th_TH", type: "website", images: [image] },
+  openGraph: { title: siteName, description: siteDescription, siteName, url: "/", locale: "th_TH", type: "website", images: [image] },
   twitter: { card: "summary_large_image", title: siteName, description: siteDescription, images: [image] }
 };
 

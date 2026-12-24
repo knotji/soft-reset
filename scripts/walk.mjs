@@ -10,6 +10,8 @@ import path from "node:path";
 const PORT = 3413;
 const DEBUG = 9413;
 const url = process.env.WALK_URL ?? `http://127.0.0.1:${PORT}/`;
+// The address the site calls its own, in its tags and in the QR code, wherever it happens to be running.
+const site = "https://softreset.knotji.dev";
 const chrome =
   process.env.CHROME ??
   ["C:/Program Files/Google/Chrome/Application/chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/opt/pw-browsers/chromium"].find((file) => fs.existsSync(file));
@@ -28,7 +30,7 @@ const finish = (code) => {
     process.exit(code);
   }, 500);
 };
-setTimeout(() => (console.log("  FAIL took longer than 110 seconds"), finish(1)), 110_000);
+setTimeout(() => (console.log("  FAIL took longer than 170 seconds"), finish(1)), 170_000);
 
 if (!process.env.WALK_URL) {
   // A server left over from an earlier run would be walked in place of this build, with nobody noticing.
@@ -85,7 +87,14 @@ const key = async (name, code) => (await send("Input.dispatchKeyEvent", { type: 
 const text = () => page("return document.querySelector('main').innerText");
 const screen = () => page("return document.querySelector('main').className");
 // The card arrives after one breath; the way past it opens after the breath in.
-const toCard = async () => (await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000)) && (await tap("เปิดการ์ดเลย"), await until("document.querySelector('main.card')", 4000));
+const toCard = async () => (await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000)) && (await tap("เปิดการ์ดเลย"), await until("document.querySelector('main.card')", 4000)) && (await until("getComputedStyle(document.querySelector('main.card .row')).opacity==='1'", 7000));
+const agent = (userAgent) => send("Emulation.setUserAgentOverride", { userAgent });
+// Reads the QR code in a picture the way a phone would see it on another phone's screen: small, and compressed again.
+const scan = (wide) =>
+  page(`const img=document.querySelector('dialog[open] img');await img.decode();const c=document.createElement('canvas');c.width=${wide};c.height=Math.round(${wide}*img.naturalHeight/img.naturalWidth);
+    const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+    const again=await createImageBitmap(await new Promise((done)=>c.toBlob(done,'image/jpeg',0.6)));x.drawImage(again,0,0);
+    const d=x.getImageData(0,0,c.width,c.height);return jsQR(d.data,d.width,d.height)?.data??''`);
 // WALK_SHOTS=folder keeps a picture of each screen for a person to look at.
 const shot = async (name) => {
   if (!process.env.WALK_SHOTS) return;
@@ -109,11 +118,28 @@ await send("Log.enable");
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/card" }] });
 // As inside LINE or Instagram, where sharing a file is not offered and the picture is shown instead.
 await send("Page.addScriptToEvaluateOnNewDocument", { source: "navigator.canShare = () => false" });
+await send("Page.addScriptToEvaluateOnNewDocument", { source: fs.readFileSync("node_modules/jsqr/dist/jsQR.js", "utf8") });
 await size(390, 844);
 
 console.log("headers");
 const head = await fetch(url).then((r) => r.headers);
 for (const name of ["content-security-policy", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy"]) check(head.has(name), name);
+
+console.log("what a search engine reads");
+const html = await fetch(url).then((r) => r.text());
+const tag = (source, pattern) => source.match(pattern)?.[1] ?? "";
+const title = tag(html, /<title>([^<]*)<\/title>/);
+const described = tag(html, /<meta name="description" content="([^"]*)"/);
+check(title.startsWith("Soft Reset | ") && title.length <= 60, `the title says what the site does, in ${title.length} letters`);
+check(described.length >= 70 && described.length <= 160 && /การ์ด/.test(described) && /เหนื่อย/.test(described), `the description is ${described.length} letters and uses the words people search for`);
+const data = JSON.parse(tag(html, /<script type="application\/ld\+json">(.*?)<\/script>/s) || "{}");
+check(data["@type"] === "WebSite" && data.url === site && data.name === "Soft Reset", "structured data gives the site's name and address");
+check(tag(html, /<link rel="canonical" href="([^"]*)"/).replace(/\/$/, "") === site, "the home page names itself as the one true address");
+const aboutPage = await fetch(new URL("about", url)).then((r) => r.text());
+check(/<h1[^>]*>Soft Reset คืออะไร<\/h1>/.test(aboutPage) && tag(aboutPage, /<link rel="canonical" href="([^"]*)"/) === `${site}/about` && tag(aboutPage, /<title>([^<]*)<\/title>/) !== title, "the about page has its own heading, title and address");
+const map = await fetch(new URL("sitemap.xml", url)).then((r) => r.text());
+check(map.includes(`<loc>${site}</loc>`) && map.includes(`<loc>${site}/about</loc>`), "the sitemap lists both pages");
+check(/href="\/about"/.test(html), "the home page links to the about page");
 
 console.log("a card, then home, twice");
 await open();
@@ -137,6 +163,9 @@ await toCard();
 await until("!document.querySelector('.row .go').disabled", 5000);
 await tap("เก็บการ์ดไว้");
 check(await until("document.querySelector('dialog.sheet[open] img')", 3000), "the picture opens as a dialog");
+check(await page("return document.querySelector('dialog[open] img').src.startsWith('data:image/jpeg')"), "the picture is in the page itself, which in-app browsers can save from a long press");
+for (const wide of [1080, 360, 270]) check((await scan(wide)) === site, `the QR code in the picture leads to ${site} when the picture is ${wide} px wide`);
+await shot("saved picture");
 await key("Escape", 27);
 check((await until("!document.querySelector('dialog.sheet')", 2000)) && (await screen()) === "card", "Escape closes it and the card is still there");
 check(await page("return document.activeElement?.innerText==='เก็บการ์ดไว้'"), "focus returns to the button that opened it");
@@ -144,6 +173,97 @@ await tap("เก็บการ์ดไว้");
 await until("document.querySelector('dialog.sheet[open]')", 3000);
 await page("history.back()");
 check((await until("!document.querySelector('dialog.sheet')", 2000)) && (await screen()) === "card", "the back button closes it too");
+
+console.log("the words arrive in turn");
+await page("history.back()");
+await until("document.querySelector('main.home')", 3000);
+await tap("ก่อนนอน");
+await press();
+await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000);
+await tap("เปิดการ์ดเลย");
+await until("document.querySelector('main.card')", 4000);
+const turns = await page("return [...document.querySelectorAll('main.card article .phrase')].map((e)=>parseFloat(getComputedStyle(e).animationDelay))");
+check(turns.length >= 4 && turns.every((at, index) => !index || at > turns[index - 1]) && turns.at(-1) <= 3.5, `${turns.length} phrases, each later than the one before, the last after ${turns.at(-1)} s`);
+check(await page("const s=getComputedStyle(document.querySelector('.row.late'));return s.opacity<0.5&&s.visibility==='hidden'"), "the buttons wait for the words, and cannot be pressed before they are seen");
+await until("getComputedStyle(document.querySelector('.row.late')).opacity==='1'", 7000);
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+check(await page("return [...document.querySelectorAll('main.card article .phrase,.late')].every((e)=>getComputedStyle(e).animationName==='none')"), "with reduced motion everything is simply there");
+await send("Emulation.setEmulatedMedia", { features: [] });
+// Motion coming back starts the arrival once more.
+await until("getComputedStyle(document.querySelector('main.card .row')).opacity==='1'", 7000);
+check(await page("return parseFloat(getComputedStyle(document.querySelector('.foot .tiny')).fontSize)<=13"), "the hotline under a card is in small print");
+await page("document.querySelector('.foot').scrollIntoView()");
+await sound("card lower");
+await until("!document.querySelector('.row .go').disabled", 5000);
+await tap("เก็บการ์ดไว้");
+await until("document.querySelector('dialog.sheet[open] img')", 3000);
+check((await scan(360)) === site, "the QR code is read on the dark night card too");
+await shot("saved picture, night");
+await key("Escape", 27);
+await until("!document.querySelector('dialog.sheet')", 2000);
+await wait(400);
+check(await page("const s=getComputedStyle(document.querySelector('main.card .row'));return s.opacity==='1'&&s.visibility==='visible'"), "after closing the picture the card and its buttons are still there, with no second slow arrival");
+await page("history.back()");
+await until("document.querySelector('main.home')", 3000);
+await tap("ดูการ์ดใบล่าสุด");
+await until("document.querySelector('main.card')", 3000);
+check(await page("return !document.querySelector('.late')&&getComputedStyle(document.querySelector('main.card .row')).visibility==='visible'"), "a card opened again does not make the reader wait");
+await page("history.back()");
+await until("document.querySelector('main.home')", 3000);
+
+console.log("the about page");
+await tap("ก่อนนอน");
+await tap("Soft Reset คืออะไร");
+await until("document.querySelector('main.about')", 4000);
+check(await page("return document.documentElement.style.background===''&&document.querySelector('meta[name=theme-color]').content!=='#23274f'"), "the about page does not inherit the colours of the feeling that was chosen");
+for (const [wide, tall] of [[390, 844], [320, 568]]) {
+  await size(wide, tall);
+  await send("Page.navigate", { url: new URL("about", url).href });
+  await until("document.querySelector('main.about h1')", 4000);
+  await sound(`about ${wide}`);
+  await page("scrollTo(0,document.body.scrollHeight)");
+  await sound(`about ${wide} lower`);
+}
+await size(1280, 800);
+await open();
+check(await page("const a=document.querySelector('.ask').getBoundingClientRect(),u=document.querySelector('.under').getBoundingClientRect();return u.top>=a.bottom-1&&u.left<640"), "on a wide screen the small link sits under the question, not alone at the top");
+await shot("wide");
+await size(390, 844);
+
+console.log("inside another app");
+const seenIn = async (userAgent, name) => {
+  await agent(userAgent);
+  await open();
+  const leave = await page("const e=document.querySelector('.leave');return e&&{text:e.innerText,href:e.querySelector('a')?.getAttribute('href')??''}");
+  await page("document.querySelector('.leave')?.scrollIntoView()");
+  await sound(name);
+  return leave;
+};
+const line = await seenIn("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.9.0", "inside LINE");
+check(/LINE/.test(line?.text ?? "") && /Safari/.test(line?.text ?? "") && /[?&]openExternalBrowser=1/.test(line?.href ?? ""), "inside LINE on an iPhone: says so and offers the way to Safari");
+const insta = await seenIn("Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36 Instagram 337.0.0.35.90 Android", "inside Instagram");
+check(/Instagram/.test(insta?.text ?? "") && (insta?.href ?? "").startsWith("intent://"), "inside Instagram on Android: offers the way to the phone's own browser");
+check(await page("scrollTo(0,0);return document.querySelector('.leave').getBoundingClientRect().bottom<=innerHeight*0.5"), "the notice is at the top of the first screen, where it is seen before a card is made");
+await tap("ก๊อปลิงก์");
+check(await until("/ก๊อปแล้ว/.test(document.querySelector('.leave').innerText)||document.querySelector('.leave .address')", 2000), "the address can be copied, or is shown to copy by hand");
+await agent("Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0 Mobile Safari/537.36");
+await open();
+check(await page("const e=document.querySelector('.leave');return !!e&&!e.querySelector('a')&&!!e.querySelector('button')"), "inside an unknown Android app: only the address to copy, no link that could end on an error page");
+await agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
+// An iPhone says so through navigator.standalone when the site was opened from its home-screen icon.
+const installed = await send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(navigator,'standalone',{value:true,configurable:true})" });
+await open();
+check(await page("return navigator.standalone===true&&!document.querySelector('.leave')"), "installed on an iPhone's home screen: no such notice, though the phone names it like an in-app browser");
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: installed.identifier });
+await agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.9.0");
+await size(320, 568);
+await open();
+check(await page("const l=document.querySelector('.leave').getBoundingClientRect(),m=[...document.querySelectorAll('.moods button')].at(-1).getBoundingClientRect(),r=document.querySelector('.soft').getBoundingClientRect();return l.top>=0&&m.bottom<=innerHeight&&r.top<innerHeight+160"), "320x568 inside an app: the notice and every feeling are on the first screen, the shape a short scroll below");
+await shot("inside an app, small phone");
+await size(390, 844);
+await agent("");
+await open();
+check(await page("return !document.querySelector('.leave')"), "a real browser gets no such notice");
 
 console.log("words that need a person");
 await open();

@@ -2,7 +2,9 @@
  * Opens the app without internet: one copy of "/" and the files it loads. A new card still needs
  * the server.
  */
-const CACHE = "softreset-1";
+const CACHE = "softreset-2";
+// Other pages worth opening without internet. Each is saved beside "/" with the files it loads.
+const PAGES = ["/about"];
 const PATIENCE = 4000;
 
 const assetsIn = (text) => [...new Set(text.match(/\/_next\/static\/[^"'\\\s)?]+/g) ?? [])];
@@ -14,6 +16,13 @@ async function keep(response) {
   const before = await (await cache.match("/"))?.text();
   if (html === before) return;
   const wanted = assetsIn(html);
+  const pages = [];
+  for (const path of PAGES) {
+    const page = await fetch(path).catch(() => null);
+    if (!page?.ok) continue;
+    wanted.push(...assetsIn(await page.clone().text()));
+    pages.push([path, page]);
+  }
   const store = async (url) => {
     if (await cache.match(url)) return;
     const file = await fetch(url);
@@ -29,6 +38,7 @@ async function keep(response) {
     await Promise.all(fonts.map(store));
     wanted.push(...fonts);
   }
+  for (const [path, page] of pages) await cache.put(path, page);
   await cache.put("/", response);
   // A page opened from the previous copy may still be loading its files, so those stay one round longer.
   const alive = new Set([...wanted, ...assetsIn(before ?? "")]);
@@ -42,7 +52,8 @@ async function open(event, url) {
   const saved = async () => {
     const page = await caches.match("/");
     if (!page) return undefined;
-    return url.pathname === "/" ? page : undefined;
+    if (url.pathname === "/") return page;
+    return PAGES.includes(url.pathname) ? caches.match(url.pathname) : undefined;
   };
   const online = fetch(event.request).then((response) => {
     if (response.status >= 500) throw new Error(String(response.status));
