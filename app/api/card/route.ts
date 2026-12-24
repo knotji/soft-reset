@@ -1,5 +1,6 @@
 import { writeCard } from "@/lib/gemini";
 import { needsPerson } from "@/lib/help";
+import { count } from "@/lib/count";
 import { allowed } from "@/lib/limit";
 import { moods } from "@/lib/moods";
 import { fromElsewhere, readUpTo, visitor } from "@/lib/request";
@@ -23,15 +24,17 @@ export async function POST(request: Request) {
   if (typeof mood !== "number" || !(mood in moods) || typeof text !== "string" || text.length > MOST_LETTERS || (!mood && !text.trim()))
     return say(400, { problem: "form" });
   // Before the limit: these words get the same answer however often someone has pressed.
-  if (needsPerson(text)) return (tally.person++, say(200, { needsPerson: true }));
+  if (needsPerson(text)) return (tally.person++, count("person"), say(200, { needsPerson: true }));
   if (!allowed(visitor(request))) return (tally.often++, say(429, { problem: "often" }));
 
   try {
     const card = await writeCard(mood, text.trim(), request.signal);
     card ? tally.gemini++ : tally.person++;
+    count(card ? "cards" : "person");
     return say(200, card ?? { needsPerson: true });
   } catch (error) {
     tally.busy++;
+    count("ready");
     // Never log what the visitor wrote.
     console.error("[card]", (error as Error).message);
     return say(503, { problem: "busy" });
