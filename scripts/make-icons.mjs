@@ -17,6 +17,31 @@ function soft(context, shape, mood, cx, cy, size) {
   context.restore();
 }
 
+/** The soft shape from the home page, eyes closed, holding a heart. */
+function hug(context) {
+  context.fillStyle = moods[1].page;
+  context.fillRect(0, 0, 1, 1);
+  context.save();
+  context.translate(0.5, 0.85);
+  context.scale(0.36, 0.058);
+  const shadow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shadow.addColorStop(0, "#b0602480");
+  shadow.addColorStop(1, "#b0602400");
+  context.fillStyle = shadow;
+  context.fillRect(-1, -1, 2, 2);
+  context.restore();
+  soft(context, shapes[0], moods[2], 0.5, 0.52, 0.335);
+  soft(context, shapes[6], moods[6], 0.5, 0.635, 0.15);
+  context.strokeStyle = moods[2].ink;
+  context.lineWidth = 0.025;
+  context.lineCap = "round";
+  for (const [x, y, size] of [[0.385, 0.375, 0.046], [0.615, 0.375, 0.046], [0.5, 0.42, 0.03]]) {
+    context.beginPath();
+    context.arc(x, y, size, 0.12 * Math.PI, 0.88 * Math.PI);
+    context.stroke();
+  }
+}
+
 // Phones cut their own shape out of the full-bleed files. The rounded ones are shown as they are.
 for (const [file, size, rounded] of [
   ["public/icons/icon-192.png", 192, true],
@@ -32,9 +57,8 @@ for (const [file, size, rounded] of [
     context.roundRect(0, 0, size, size, size * 0.225);
     context.clip();
   }
-  context.fillStyle = moods[2].page;
-  context.fillRect(0, 0, size, size);
-  soft(context, shapes[6], moods[6], size / 2, size * 0.5, size * 0.3);
+  context.scale(size, size);
+  hug(context);
   await writeFile(file, canvas.toBuffer("image/png"));
 }
 
