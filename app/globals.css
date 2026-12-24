@@ -1,16 +1,393 @@
-@import "tailwindcss";
-
-@theme {
-  --font-sans: var(--font-sarabun);
+* {
+  box-sizing: border-box;
 }
-
-:root {
-  --background: #FAFAF8;
+html {
+  background: #d5d0e8;
+  transition: background-color 0.5s;
+  -webkit-text-size-adjust: 100%;
 }
-
 body {
-  background-color: var(--background);
-  color: #3d3731;
+  margin: 0;
+  font:
+    500 17px/1.7 Kodchasan,
+    "Noto Sans Thai Looped",
+    sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+}
+h1,
+h2,
+p {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+h1:focus {
+  outline: 0;
+}
+a {
+  color: inherit;
+}
+button,
+textarea {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+:is(button, a):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 460px;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 22px max(18px, env(safe-area-inset-bottom));
+  color: var(--ink);
+  transition: color 0.5s;
+}
+.phrase {
+  display: inline-block;
+  max-width: 100%;
+  text-wrap: balance;
+}
+.note {
+  font-size: 14px;
+  line-height: 1.7;
+  text-wrap: balance;
+}
+.foot {
+  width: 100%;
+  text-align: center;
+}
+.foot p {
+  text-wrap: balance;
+}
+.foot h2 {
+  margin-top: 26px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.foot .note {
+  margin-top: 14px;
+}
+
+/* Choosing a feeling */
+.ask {
+  width: 100%;
+}
+.ask h1 {
+  margin: 2px 0 0;
+  font-size: clamp(28px, 8.4vw, 38px);
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+}
+.lead {
+  margin: 2px 0 14px;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
+}
+.ask .note {
+  margin-top: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.ask .count {
+  margin-top: 4px;
+}
+.moods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.moods button {
+  min-height: 48px;
+  border-radius: 24px;
+  background: var(--card);
+  transition: background-color 0.5s;
+}
+.moods button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--page);
+  font-weight: 600;
+}
+textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 48px;
+  max-height: 132px;
+  margin-top: 14px;
+  padding: 10px 4px 8px;
+  border-bottom: 2px solid;
+  text-align: left;
+  resize: none;
+}
+textarea:focus {
+  outline: 0;
+  border-bottom-width: 3px;
+  padding-bottom: 7px;
+}
+textarea::placeholder {
+  color: inherit;
+  opacity: 0.78;
+}
+
+/* The soft shape is the button */
+.soft {
+  position: relative;
+  flex: none;
+  width: clamp(200px, 100svh - 470px, 350px);
+  margin: auto 0;
+  border-radius: 50%;
+  view-transition-name: soft;
+  -webkit-tap-highlight-color: transparent;
+}
+.soft svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.soft-body {
+  transform-origin: 0 0.9px;
+  transition: transform 0.7s cubic-bezier(0.3, 2.4, 0.5, 0.8);
+}
+.soft:enabled:active .soft-body {
+  transform: scale(1.09, 0.8);
+  transition: transform 0.12s ease-out;
+}
+.soft stop {
+  transition: stop-color 0.5s;
+}
+.soft span {
+  position: absolute;
+  inset: 43% 0 auto;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* One breath */
+.last {
+  margin-top: auto;
+}
+.breath {
+  justify-content: center;
+}
+.breath .soft {
+  width: min(84%, 48svh);
+  margin: 0;
+  animation: breathe 7s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.74);
+  }
+  43% {
+    transform: scale(1.06);
+  }
+}
+.pace {
+  margin-top: 26px;
+  text-align: center;
+}
+.pace h1 {
+  font-size: 27px;
+  font-weight: 600;
+}
+.pace h1 span {
+  display: block;
+  animation: appear 0.9s ease-out both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The card */
+.card .soft,
+.person .soft {
+  width: 210px;
+  margin: 0 0 -76px;
+}
+.card .shadow,
+.person .shadow {
+  opacity: 0;
+}
+article {
+  position: relative;
+  width: 100%;
+  padding: 30px 26px 28px;
+  border-radius: 32px;
+  background: var(--card);
+  view-transition-name: card;
+}
+article h1 {
+  font-size: clamp(24px, 6.9vw, 29px);
+  font-weight: 600;
+  line-height: 1.55;
+}
+.name {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 17px;
+  font-weight: 500;
+}
+article h2 {
+  margin-top: 20px;
+  font-weight: 600;
+}
+.person article p {
+  margin: 14px 0;
+}
+article + .note {
+  margin-top: 14px;
+  text-align: center;
+}
+article a,
+.note a {
+  padding: 10px 0;
+}
+article .go {
+  padding: 0 24px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  margin-top: 18px;
+}
+.go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 54px;
+  padding: 0 24px;
+  border-radius: 27px;
+  background: var(--ink);
+  color: var(--page);
+  font-weight: 600;
+  text-decoration: none;
+}
+.quiet {
+  min-height: 48px;
+}
+.quiet:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.lit {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--card);
+}
+.sheet img {
+  min-height: 0;
+  max-width: 100%;
+  max-height: calc(100svh - 150px);
+  border-radius: 18px;
+}
+
+/* Short phones: the button and the card's own buttons stay on the first screen. */
+@media (max-height: 720px) {
+  .soft {
+    width: 208px;
+  }
+  .soft span {
+    font-size: 16px;
+  }
+  .card .soft {
+    width: 132px;
+    margin-bottom: -52px;
+  }
+  .card article {
+    padding: 22px 22px 20px;
+  }
+  .card article h1 {
+    font-size: 22px;
+  }
+  .card article h2 {
+    margin-top: 12px;
+  }
+  .card .row {
+    margin-top: 12px;
+  }
+}
+@media (min-width: 900px) {
+  .home {
+    display: grid;
+    grid-template: 1fr auto auto 1fr / 1fr 1fr;
+    gap: 0 72px;
+    max-width: 1040px;
+  }
+  .home .ask {
+    grid-area: 2 / 1;
+  }
+  .home .soft {
+    grid-area: 1 / 2 / -1 / 3;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, 66svh, 430px);
+  }
+  .home .last {
+    grid-area: 3 / 1;
+    margin-top: 14px;
+  }
+  .card,
+  .person {
+    justify-content: center;
+    max-width: 540px;
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.55s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .breath .soft,
+  .pace h1 span {
+    animation: none;
+  }
+  html,
+  main,
+  .soft-body,
+  .moods button,
+  .soft stop {
+    transition: none;
+  }
 }

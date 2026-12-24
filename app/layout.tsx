@@ -1,46 +1,30 @@
-import type { Metadata } from "next";
-import { Sarabun } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import "@fontsource/kodchasan/thai-600.css";
+import "@fontsource/kodchasan/thai-500.css";
+import "@fontsource/kodchasan/latin-600.css";
+import "@fontsource/kodchasan/latin-500.css";
+import { siteDescription, siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
 
-const sarabun = Sarabun({
-  weight: ["300", "400", "500", "600"],
-  subsets: ["thai", "latin"],
-  variable: "--font-sarabun",
-  display: "swap",
-});
+const image = { url: "/preview.jpg", width: 1200, height: 630, alt: siteName };
 
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL
-  ? new URL(process.env.NEXT_PUBLIC_BASE_URL)
-  : new URL("http://localhost:3000");
+export const viewport: Viewport = { themeColor: "#d5d0e8", viewportFit: "cover" };
 
 export const metadata: Metadata = {
-  metadataBase: baseUrl,
-  title: "Soft Reset — รีเซ็ตใจเบา ๆ",
-  description:
-    "เลือกความรู้สึกสั้น ๆ แล้วให้ Soft Reset เขียนข้อความเล็ก ๆ ไว้กอดใจคุณวันนี้",
-  openGraph: {
-    title: "Soft Reset — รีเซ็ตใจเบา ๆ",
-    description:
-      "เลือกความรู้สึกสั้น ๆ แล้วให้ Soft Reset เขียนข้อความเล็ก ๆ ไว้กอดใจคุณวันนี้",
-    type: "website",
-    locale: "th_TH",
-  },
-  twitter: {
-    card: "summary",
-    title: "Soft Reset — รีเซ็ตใจเบา ๆ",
-    description:
-      "เลือกความรู้สึกสั้น ๆ แล้วให้ Soft Reset เขียนข้อความเล็ก ๆ ไว้กอดใจคุณวันนี้",
-  },
+  metadataBase: new URL(siteUrl),
+  title: siteName,
+  description: siteDescription,
+  applicationName: siteName,
+  appleWebApp: { capable: true, title: siteName, statusBarStyle: "default" },
+  alternates: { canonical: "/" },
+  openGraph: { title: siteName, description: siteDescription, siteName, locale: "th_TH", type: "website", images: [image] },
+  twitter: { card: "summary_large_image", title: siteName, description: siteDescription, images: [image] }
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="th" className={`${sarabun.variable} h-full`}>
-      <body className="min-h-full flex flex-col antialiased">{children}</body>
+    <html lang="th">
+      <body>{children}</body>
     </html>
   );
 }
