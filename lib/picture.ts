@@ -65,7 +65,9 @@ export async function drawPicture(mood: Mood, card: Card, date: string): Promise
 
   x.fillStyle = mood.card;
   x.beginPath();
-  x.roundRect(80, top, W - 160, tall, 72);
+  // iPhones on iOS 15 have no roundRect. A card with square corners is better than no picture.
+  if (typeof x.roundRect === "function") x.roundRect(80, top, W - 160, tall, 72);
+  else x.rect(80, top, W - 160, tall);
   x.fill();
 
   x.fillStyle = mood.ink;

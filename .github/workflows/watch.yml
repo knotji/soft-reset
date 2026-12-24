@@ -20,4 +20,4 @@ jobs:
             sleep 30
           done
           echo "$body"
-          echo "$body" | jq -e '.ok and ((.cards.streak // 0) < 5) and ((.cards.busy < 5) or (.cards.busy <= .cards.gemini))'
+          echo "$body" | jq -e '.ok and (((.cards.streak // 0) < 5) or ((now * 1000 - (.cards.failedAt // 0)) > 5400000)) and ((.cards.busy < 5) or (.cards.busy <= .cards.gemini))'

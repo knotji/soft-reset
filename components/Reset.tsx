@@ -30,7 +30,7 @@ const LONGEST = 25_000;
 const OURS = { ours: true };
 const WHY = {
   busy: "ตอนนี้ยังเขียนการ์ดใบใหม่ให้ไม่ได้ เลยหยิบใบที่เราเขียนไว้มาให้ก่อน",
-  often: "ตอนนี้มีคนขอการ์ดเข้ามาเยอะ ขอพักสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
+  often: "ขอพักเขียนการ์ดสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
   offline: "ตอนนี้ไม่มีเน็ต เลยหยิบใบที่เราเขียนไว้มาให้ก่อน"
 };
 
@@ -103,6 +103,8 @@ export default function Reset() {
   // The card on screen, for phones that refuse to store anything: closing the picture must still find it.
   const [slow, setSlow] = useState(false);
   const shown = useRef<Kept | null>(null);
+  // The feeling chosen before an old card was opened: looking at that card must not change it.
+  const before = useRef(0);
   const show = useCallback((next: Kept, isNew = false) => {
     shown.current = next;
     setSlow(isNew);
@@ -125,7 +127,7 @@ export default function Reset() {
       else {
         // A refresh in the middle of the breath starts over.
         if (location.hash) history.replaceState(null, "", "/");
-        if (!fresh.current) return setPhase("home");
+        if (!fresh.current) return (setMood(before.current), setPhase("home"));
         fresh.current = false;
         go(() => {
           setText("");
@@ -234,7 +236,7 @@ export default function Reset() {
           <Leave />
           <h1 tabIndex={-1}>วันนี้ใจเป็นยังไง</h1>
           <p className="lead">
-            <Phrases>ไม่ต้องตอบให้เก่งก็ได้ เลือกสักอย่าง แล้วรับข้อความเล็ก ๆ ไว้กอดใจ</Phrases>
+            <Phrases>เลือกหนึ่งอย่าง แล้วรับการ์ดหนึ่งใบ</Phrases>
           </p>
           <div className="moods" role="group" aria-label="เลือกความรู้สึก">
             {moods.slice(1).map(({ name }, index) => (
@@ -248,13 +250,14 @@ export default function Reset() {
             onChange={(event) => setText(event.target.value)}
             maxLength={MOST}
             rows={1}
-            aria-label="อยากเล่าอะไรเพิ่มไหม ไม่เล่าก็ได้"
+            aria-label="เล่าเพิ่มได้ ไม่เล่าก็ได้"
             aria-describedby="where"
-            placeholder="อยากเล่าอะไรเพิ่มไหม ไม่เล่าก็ได้"
+            placeholder="เล่าเพิ่มได้ ไม่เล่าก็ได้"
           />
           {text.length > MOST - 50 && <p className="note count" role="status">{text.length < MOST ? `พิมพ์ได้อีก ${MOST - text.length} ตัว` : "เต็มแล้ว เท่านี้ก็พอเข้าใจแล้วนะ"}</p>}
+          {/* Shown from the moment the visitor starts to type, which is when it matters. Its room is kept, so nothing jumps. */}
           <p className="note" id="where">
-            {th("Gemini ของ Google จะอ่านที่คุณพิมพ์แล้วเขียนการ์ด และ Google อาจเก็บไว้พัฒนาบริการ ไม่ต้องใส่ชื่อใครนะ")}
+            {th("Gemini ของ Google จะอ่านข้อความนี้ และ Google อาจเก็บไว้ ไม่ต้องใส่ชื่อใครนะ")}
           </p>
         </div>
       )}
@@ -267,7 +270,7 @@ export default function Reset() {
       {phase === "home" && (
         <div className="under">
           {last && (
-            <button className="quiet" onClick={() => (history.pushState(OURS, "", "#card"), go(() => show(last)))}>
+            <button className="quiet" onClick={() => ((before.current = mood), history.pushState(OURS, "", "#card"), go(() => show(last)))}>
               ดูการ์ดใบล่าสุด
             </button>
           )}
@@ -321,9 +324,7 @@ export default function Reset() {
           </Keep>
           <div className={`foot${late}`}>
             <Install />
-            <p className="note">
-              <Phrases>{`${kept.told.why ? "การ์ดใบนี้เราเขียนเอง" : "การ์ดใบนี้ Gemini เขียน"} ตั้งใจให้เป็นเพื่อน ไม่ได้ตัดสินว่าคุณเป็นยังไง`}</Phrases>
-            </p>
+            <p className="tiny">{kept.told.why ? "การ์ดใบนี้เราเขียนเอง" : "Gemini ของ Google เขียนการ์ดใบนี้"}</p>
             <p className="tiny">
               <Phrases>ถ้าใจหนักจนอยากมีคนฟัง</Phrases>
               <span className="phrase">
@@ -435,10 +436,10 @@ function Keep({ kept, late, children }: { kept: Kept; late: string; children: Re
         if ((error as Error).name === "AbortError") return;
       }
     }
-    const url = URL.createObjectURL(file);
     // Browsers inside LINE and Instagram ignore downloads, so show the picture to press and hold.
     // As text rather than a "blob:" address: browsers inside other apps can save that from a long press more often.
-    if (touch) return (URL.revokeObjectURL(url), setShowing(await asData(file)));
+    if (touch) return setShowing(await asData(file));
+    const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
     link.download = file.name;

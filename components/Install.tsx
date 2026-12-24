@@ -44,8 +44,6 @@ export default function Install() {
   if (how === "none") return null;
   return (
     <>
-      <h2>ใจล้าเมื่อไหร่ก็กลับมาได้นะ</h2>
-      <p>วางไว้บนหน้าจอหลัก จะได้หยิบมากดได้ทันที</p>
       {how === "ask" ? (
         <button
           className="quiet lit"
@@ -57,7 +55,7 @@ export default function Install() {
           วางไว้บนหน้าจอ
         </button>
       ) : (
-        <p>แตะปุ่มแชร์ในเบราว์เซอร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”</p>
+        <p className="tiny">แตะปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” ใจล้าเมื่อไหร่ก็กลับมาได้</p>
       )}
     </>
   );

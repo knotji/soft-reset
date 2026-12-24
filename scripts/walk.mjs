@@ -144,6 +144,15 @@ check(/href="\/about"/.test(html), "the home page links to the about page");
 console.log("a card, then home, twice");
 await open();
 await sound("home");
+check(await page("const w=document.querySelector('#where');return getComputedStyle(w).visibility==='hidden'"), "the first screen is quiet: the line about who reads what is typed waits until typing starts");
+// A page in the background never counts as focused, so tell the browser this one is in front.
+await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+await page("document.querySelector('textarea').focus()");
+check(await until("getComputedStyle(document.querySelector('#where')).visibility==='visible'&&/Gemini ของ Google/.test(document.querySelector('#where').innerText)", 2000), "it appears the moment the visitor taps the box to type");
+await page("document.querySelector('textarea').blur()");
+await type("ว");
+check(await until("getComputedStyle(document.querySelector('#where')).visibility==='visible'", 2000), "and stays while there are words in the box, before anything is sent");
+await type("");
 const long = await page("return history.length");
 for (const round of [1, 2]) {
   await tap("เหนื่อย");
@@ -163,6 +172,7 @@ await toCard();
 await until("!document.querySelector('.row .go').disabled", 5000);
 await tap("เก็บการ์ดไว้");
 check(await until("document.querySelector('dialog.sheet[open] img')", 3000), "the picture opens as a dialog");
+check(await page("const i=document.querySelector('dialog[open] img');await i.decode();const r=i.getBoundingClientRect();return Math.abs(r.width/r.height-i.naturalWidth/i.naturalHeight)<0.01"), "the picture is shown in its own shape, not stretched");
 check(await page("return document.querySelector('dialog[open] img').src.startsWith('data:image/jpeg')"), "the picture is in the page itself, which in-app browsers can save from a long press");
 for (const wide of [1080, 360, 270]) check((await scan(wide)) === site, `the QR code in the picture leads to ${site} when the picture is ${wide} px wide`);
 await shot("saved picture");
@@ -212,6 +222,7 @@ await page("history.back()");
 await until("document.querySelector('main.home')", 3000);
 
 console.log("the about page");
+check(await page("return (async()=>{for(let i=0;i<40;i++){if(await caches.match('/about'))return true;await new Promise(r=>setTimeout(r,250))}return false})()"), "the about page is saved for a time without internet");
 await tap("ก่อนนอน");
 await tap("Soft Reset คืออะไร");
 await until("document.querySelector('main.about')", 4000);
@@ -300,7 +311,12 @@ card = { status: 503, body: { problem: "busy" } };
 await tap("คิดมาก");
 await type("พรุ่งนี้มีพรีเซนต์ กลัวพลาด");
 await press();
-check((await toCard()) && /ยังไม่ได้อ่านเรื่องที่คุณเล่า/.test(await text()), "busy: an everyday story gets a ready-made card that says it was not read");
+await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000);
+await tap("เปิดการ์ดเลย");
+await until("document.querySelector('main.card')", 4000);
+// Measured the moment the card appears: this line carries a phone number and must never wait behind the slow arrival.
+check(await page("const n=[...document.querySelectorAll('main.card p')].find((p)=>/ยังไม่ได้อ่านเรื่องที่คุณเล่า/.test(p.textContent));if(!n)return false;const s=getComputedStyle(n);return !n.closest('.late')&&s.visibility==='visible'&&s.opacity==='1'&&parseFloat(s.fontSize)>=14&&!!n.querySelector('a[href=\"tel:1323\"]')"), "busy: the line that says the story was not read, with 1323, is there at once and in full size");
+check((await until("getComputedStyle(document.querySelector('main.card .row')).opacity==='1'", 7000)) && /ยังไม่ได้อ่านเรื่องที่คุณเล่า/.test(await text()), "busy: an everyday story gets a ready-made card that says it was not read");
 await sound("unread card");
 await open();
 await tap("คิดมาก");

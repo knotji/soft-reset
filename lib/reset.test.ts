@@ -108,7 +108,7 @@ describe("asking for a card", () => {
   it("counts how the cards went, without a word of them", async () => {
     const { ok, cards } = await health().json();
     expect(ok).toBe(true);
-    expect(Object.keys(cards).sort()).toEqual(["busy", "gemini", "often", "person", "since", "streak"]);
+    expect(Object.keys(cards).sort()).toEqual(["busy", "failedAt", "gemini", "often", "person", "since", "streak"]);
     expect(cards.gemini).toBeGreaterThan(0);
   });
 });
@@ -130,6 +130,10 @@ describe("someone who needs a person", () => {
   it.each(["อยากให้งานนี้จบ ๆ ไป", "อยากให้เทอมนี้จบเร็ว ๆ", "เหนื่อยจะตายอยู่แล้ว", "หิวจะตาย", "งานเยอะแทบตาย", "ไม่อยากไปทำงาน", "ไม่อยากอยู่ออฟฟิศดึก", "ไม่อยากอยู่ต่อที่บริษัทนี้", "ไม่อยากอยู่บ้านแล้ว", "ไม่อยากตื่นเช้า", "ไม่อยากตื่นไปทำงาน", "จบชีวิตนักศึกษาแล้ว", "อยากจบชีวิตโสด", "โดนแฟนทำร้ายจิตใจ", "โดนซ้อมหนักที่ชมรม", "โดนซ้อมดนตรีจนดึก", "ผูกคอเสื้อไม่เป็น", "my boss will kill me", "พรุ่งนี้มีพรีเซนต์ กลัวพลาด", "เพื่อนไม่ตอบแชต", "เหนื่อยมาก ไม่ไหวแล้ว", "อยากหายไปเที่ยวทะเล", "ทะเลาะกับแม่", "นอนไม่หลับมาสามคืน", "กลัวสอบตก", "คิดถึงแมวที่ตายไปปีที่แล้ว", "อยากลาออก", "เพื่อนตีแบดชนะเรา", "deadline tomorrow", "ซ้อมดนตรีหนัก"])("does not alarm at %s", (text) => expect(needsPerson(text)).toBe(false));
   it("treats heavy words as grave only when nobody could read the story", () => {
     for (const text of ["คิดถึงแมวที่ตายไปปีที่แล้ว", "รู้สึกไร้ค่า", "หมดหวังแล้ว", "ไม่อยากอยู่", "i feel hopeless", "อยากตาย", "คืนนี้เราจะตายแล้ว", "พรุ่งนี้จะตาย", "กู จะ ตาย", "อยากลาโลก", "ตุยดีกว่า"]) expect(mayNeedPerson(text), text).toBe(true);
+    // Found by a review that ran real phrases through the patterns: each of these used to get a ready-made card.
+    for (const text of ["จะตายคืนนี้", "คิดจะตาย", "ตั้งใจจะตาย", "วางแผนจะตาย", "ว่าจะตายพรุ่งนี้", "พ่อข่มขืนหนู", "ลุงลวนลามหนู", "เขาข่มขืนเรา", "แม่ตีทุกวัน", "แฟนบีบคอ", "อยากหลับแล้วไม่ตื่นอีกเลย", "ลาก่อนนะทุกคน", "เขียนจดหมายลาไว้แล้ว", "ถ้าเราไม่อยู่ทุกคนคงดีกว่า", "อยู่ต่อไม่ไหว", "อยากไปโดดสะพาน", "กินพาราทั้งแผง", "เผาถ่านในห้อง", "take my own life", "hang myself", "overdose", "kms"])
+      expect(mayNeedPerson(text), text).toBe(true);
+    for (const text of ["กูจะตายอยู่แล้ว", "หิวจนกูจะตาย", "เหนื่อยจนเราจะตายอยู่แล้ว", "วันนี้จะตายเอา", "งานเยอะตุยแน่", "ลาโลกโซเชียลสักพัก", "นอนไม่ตื่นเลยไปสาย", "แม่ตีแบดเก่ง", "ดื่มน้ำทั้งขวด"]) expect(mayNeedPerson(text), text).toBe(false);
     for (const text of ["เหนื่อยจะตายอยู่แล้ว", "หิวแทบตาย", "งานเยอะจะตาย", "ร้อนจะตายอยู่แล้ว", "งานเยอะ ไม่ไหวแล้ว", "เพื่อนไม่ตอบแชต", "deadline tomorrow"]) expect(mayNeedPerson(text), text).toBe(false);
   });
 });

@@ -38,6 +38,8 @@ export async function POST(request: Request) {
     if (request.signal.aborted) return say(503, { problem: "busy" });
     tally.busy++;
     tally.streak++;
+    // Lets the watch tell a failure that is still going on from one that ended hours ago with nobody asking since.
+    tally.failedAt = Date.now();
     count("ready");
     // Never log what the visitor wrote.
     console.error("[card]", (error as Error).message);

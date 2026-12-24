@@ -24,7 +24,8 @@ const SIGNS = new RegExp(
     "ทำร้าย(ร่างกาย)?(ตัวเอง|ตนเอง)|กรีด(แขน|ข้อมือ|ขา|ตัวเอง)|แขวนคอ|ผูกคอ(?!เสื้อ|เชิ้ต)",
     "กินยา(เกินขนาด|ตาย|ฆ่า|นอนหลับ(ทั้ง|หมด)|(ทั้ง|หมด)(ขวด|แผง|กระปุก))",
     "(อยาก|จะ)(กระ)?โดด(ตึก|สะพาน|น้ำ|ลง|ให้รถ)|(กระ)?โดดตึก|อยาก(เดิน|วิ่ง)?(ออกไป)?ให้รถ(ชน|ทับ)",
-    // Being hurt by someone
+    // Being hurt by someone. These words alone are enough, however the sentence is built.
+    "ข่มขืน|ลวนลาม|ล่วงละเมิด|อนาจาร",
     `ทำร้ายร่างกาย|ขู่(ว่า)?(จะ)?(ฆ่า|ทำร้าย)|(โดน|ถูก)${WHO}?(ทำร้าย(?!จิตใจ|ความรู้สึก|น้ำใจ|ใจ)|ข่มขืน|ลวนลาม|ล่วงละเมิด|ทุบตี|ตบตี|กระทืบ)`,
     `(โดน|ถูก)${WHO}(ตี|ตบ|ซ้อม|เตะ|ต่อย)|(โดน|ถูก)ซ้อม(?!${PRACTICE})|${CLOSE}(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)${ME}`
   ].join("|")
@@ -38,7 +39,25 @@ const HEAVY =
 // "เหนื่อยจะตาย" and "หิวแทบตาย" only mean very tired and very hungry.
 const ONLY_A_SAYING = /(จะ|แทบ|แทบจะ|เจียน|ปาง)ตาย(อยู่แล้ว)?/g;
 // But said of oneself or of a time, "จะตาย" is no saying: "คืนนี้เราจะตายแล้ว".
-const MEANT = new RegExp(`(${ME}|ตัวเอง|คืนนี้|พรุ่งนี้|วันนี้|เดี๋ยว|กำลัง|ใกล้|คง)(ก็)?จะตาย`);
+const MEANT = new RegExp(
+  [
+    // Not after "จน" and not before "อยู่แล้ว" or "เอา": "หิวจนกูจะตาย" and "วันนี้จะตายเอา" are still only sayings.
+    `(?<!จน)(${ME}|ตัวเอง|คืนนี้|พรุ่งนี้|วันนี้|เดี๋ยว|กำลัง|ใกล้|คง)(ก็)?จะตาย(?!อยู่แล้ว|เอา)`,
+    "(คิด|ตั้งใจ|เตรียม|วางแผน|ว่า)(ว่า)?จะตาย|จะตาย(คืนนี้|พรุ่งนี้|วันนี้|ให้ดู|ดีไหม|ดีมั้ย)|^จะตาย"
+  ].join("|")
+);
+// More that may be grave, told the way people really write it. Like HEAVY, these matter only when nobody could read the story.
+const HEAVY_TOO = new RegExp(
+  [
+    "(แล้ว|ไป)ไม่ตื่น|ไม่ตื่นอีก|ลาก่อน|จดหมายลา|สั่งเสีย|เกิดใหม่|เบื่อ(ชีวิต|โลก)|อยู่ต่อ(ไป)?ไม่ไหว|ให้อยู่ต่อ|หายตัวไป",
+    "รมควัน|เผาถ่าน|โดด(สะพาน|ตึก)|(ยา|พารา|เม็ด).{0,8}ทั้ง(แผง|ขวด|กระปุก)|ยิงตัว|บีบคอ",
+    "ไม่อยู่(แล้ว)?(ทุกคน|ใคร|เขา|แม่|พ่อ)?(ก็)?(คง|น่า)(จะ)?(ดี|สบาย)",
+    // Sport, prices and mosquitoes are not a beating.
+    "(แฟน|สามี|ผัว|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)(?!กอล์ฟ|ราคา|แบด|บอล|มวย|ยุง)",
+    "ลาโลก(?!โซเชียล|ออนไลน์)|ตุย(?!แน่)",
+    "overdose|\\bkms\\b|(hang|shoot)(ing)?\\s*my\\s?self|tak(e|ing)\\s+my\\s+(own\\s+)?life"
+  ].join("|")
+);
 
 // Hidden marks that would split a word in two.
 const tidy = (text: string) => text.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").toLowerCase();
@@ -55,5 +74,5 @@ export const needsPerson = (text: string) => {
 export const mayNeedPerson = (text: string) => {
   const plain = tidy(text);
   const joined = plain.replace(/\s+/g, "");
-  return needsPerson(plain) || MEANT.test(joined) || /ลาโลก|ตุย/.test(joined) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
+  return needsPerson(plain) || MEANT.test(joined) || HEAVY_TOO.test(joined) || HEAVY_TOO.test(plain) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
 };
