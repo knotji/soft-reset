@@ -5,14 +5,15 @@ import { flushSync } from "react-dom";
 import Blob from "@/components/Blob";
 import Install, { useOffline } from "@/components/Install";
 import type { Card } from "@/lib/gemini";
-import { needsPerson } from "@/lib/help";
+import { mayNeedPerson, needsPerson } from "@/lib/help";
 import { moods } from "@/lib/moods";
 import { drawPicture } from "@/lib/picture";
 import { round, shapes } from "@/lib/shape";
 import { spare } from "@/lib/spare";
 import { th } from "@/lib/thai";
 
-type Told = Card & { why?: "busy" | "often" | "offline" };
+/** `unread` marks a ready-made card given to someone who had typed a story that nobody could read. */
+type Told = Card & { why?: "busy" | "often" | "offline"; unread?: boolean };
 type Kept = { mood: number; told: Told; day: number };
 type Phase = "home" | "breath" | "card" | "person";
 
@@ -20,16 +21,21 @@ const LAST = "softreset.last";
 const IN = 3000;
 const OUT = 4000;
 const MOST = 200;
+// The server gives up after 20 seconds. A connection that stalls must not leave someone breathing in circles.
+const LONGEST = 25_000;
+// Marks the history entries this page added, so "home" can go back instead of piling up more.
+const OURS = { ours: true };
 const WHY = {
   busy: "ตอนนี้ยังเขียนการ์ดใบใหม่ให้ไม่ได้ เลยหยิบใบที่เราเขียนไว้มาให้ก่อน",
-  often: "กดมาหลายใบเลย ขอพักสักสิบนาทีนะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
+  often: "กดมาหลายใบเลย ขอพักสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
   offline: "ตอนนี้ไม่มีเน็ต เลยหยิบใบที่เราเขียนไว้มาให้ก่อน"
 };
 
 const read = (): Kept | null => {
   try {
     const last = JSON.parse(localStorage.getItem(LAST) ?? "null") as Kept | null;
-    return last && last.mood in moods && last.told?.name && last.told.words && last.told.tiny ? last : null;
+    const lines = [last?.told?.name, last?.told?.words, last?.told?.tiny];
+    return last && Number.isInteger(last.mood) && last.mood in moods && Number.isFinite(last.day) && lines.every((line) => typeof line === "string" && line) ? last : null;
   } catch {
     return null;
   }
@@ -65,6 +71,10 @@ export default function Reset() {
   const asking = useRef<AbortController | null>(null);
   const hurry = useRef<() => void>(() => {});
   const main = useRef<HTMLElement>(null);
+  // Words Gemini said need a person. Pressing again with them leads to the same page, not to another try.
+  const grave = useRef("");
+  const fresh = useRef(false);
+  const moved = useRef(false);
   useOffline();
 
   /** The shape glides to its new place where the browser can do that, and simply appears there where it cannot. */
@@ -91,17 +101,25 @@ export default function Reset() {
       else {
         // A refresh in the middle of the breath starts over.
         if (location.hash) history.replaceState(null, "", "/");
-        setPhase("home");
+        if (!fresh.current) return setPhase("home");
+        fresh.current = false;
+        go(() => {
+          setText("");
+          setMood(0);
+          setPhase("home");
+        });
       }
     };
     follow();
     addEventListener("popstate", follow);
     return () => removeEventListener("popstate", follow);
-  }, [show]);
+  }, [show, go]);
 
   useEffect(() => {
     scrollTo(0, 0);
-    if (phase !== "home") main.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    // Not on arrival: the first screen leaves the keyboard where the visitor put it.
+    if (phase !== "home" || moved.current) main.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    if (phase !== "home") moved.current = true;
   }, [phase]);
 
   const look = moods[mood];
@@ -113,13 +131,15 @@ export default function Reset() {
   const press = async () => {
     asking.current?.abort();
     const stop = (asking.current = new AbortController());
+    // Left by pressing again or going back. Running out of time is not leaving: that visitor still gets a card.
+    const left = () => asking.current !== stop || (stop.signal.aborted && stop.signal.reason !== "late");
     const person = () => {
-      history.replaceState(null, "", "#person");
+      history.replaceState(history.state, "", "#person");
       go(() => setPhase("person"));
     };
-    if (location.hash) history.replaceState(null, "", "#breath");
-    else history.pushState(null, "", "#breath");
-    if (needsPerson(text)) return person();
+    if (location.hash) history.replaceState(history.state, "", "#breath");
+    else history.pushState(OURS, "", "#breath");
+    if (needsPerson(text) || (grave.current && text.includes(grave.current))) return person();
     setReady(false);
     go(() => setPhase("breath"));
 
@@ -129,6 +149,7 @@ export default function Reset() {
     };
     const breath = Promise.race([wait(IN + OUT), new Promise<void>((resolve) => (hurry.current = resolve))]);
     let told: Told | null;
+    const late = setTimeout(() => stop.abort("late"), LONGEST);
     try {
       const response = await fetch("/api/card", {
         method: "POST",
@@ -138,28 +159,32 @@ export default function Reset() {
       });
       const body = await response.json();
       told = response.ok ? (body.needsPerson ? null : body) : instead(response.status === 429 ? "often" : "busy");
+      if (!told) grave.current = text.trim();
     } catch {
+      if (left()) return;
       told = instead(navigator.onLine ? "busy" : "offline");
+    } finally {
+      clearTimeout(late);
     }
-    if (stop.signal.aborted) return;
+    if (left()) return;
+    // Nobody read the story, so a ready-made card must not answer words that may be grave.
+    if (told?.why && text.trim()) told = mayNeedPerson(text) ? null : { ...told, unread: true };
     if (!told) return person();
     setReady(true);
     await breath;
-    if (stop.signal.aborted) return;
+    if (left()) return;
     const next = { mood, told, day: Date.now() };
     keep(next);
-    history.replaceState(null, "", "#card");
+    history.replaceState(history.state, "", "#card");
     go(() => show(next));
   };
 
   const home = () => {
-    history.pushState(null, "", "/");
-    go(() => {
-      setLast(read());
-      setText("");
-      setMood(0);
-      setPhase("home");
-    });
+    fresh.current = true;
+    // Our own entry sits on top of the first screen, so going back is going home. Opened straight on a card, there is nothing to go back to.
+    if (history.state?.ours) return history.go(history.state.sheet ? -2 : -1);
+    history.replaceState(null, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
   };
 
   const able = mood > 0 || text.trim() !== "";
@@ -191,7 +216,7 @@ export default function Reset() {
             aria-describedby="where"
             placeholder="อยากเล่าอะไรเพิ่มไหม ไม่เล่าก็ได้"
           />
-          {text.length > MOST - 50 && <p className="note count">{text.length < MOST ? `พิมพ์ได้อีก ${MOST - text.length} ตัว` : "เต็มแล้ว เท่านี้ก็พอเข้าใจแล้วนะ"}</p>}
+          {text.length > MOST - 50 && <p className="note count" role="status">{text.length < MOST ? `พิมพ์ได้อีก ${MOST - text.length} ตัว` : "เต็มแล้ว เท่านี้ก็พอเข้าใจแล้วนะ"}</p>}
           <p className="note" id="where">
             {th("Gemini ของ Google จะอ่านที่คุณพิมพ์แล้วเขียนการ์ด และ Google อาจเก็บไว้พัฒนาบริการ ไม่ต้องใส่ชื่อใครนะ")}
           </p>
@@ -204,7 +229,7 @@ export default function Reset() {
       </button>
 
       {phase === "home" && last && (
-        <button className="quiet last" onClick={() => (history.pushState(null, "", "#card"), go(() => show(last)))}>
+        <button className="quiet last" onClick={() => (history.pushState(OURS, "", "#card"), go(() => show(last)))}>
           ดูการ์ดใบล่าสุด
         </button>
       )}
@@ -226,6 +251,15 @@ export default function Reset() {
           {kept.told.why && (
             <p className="note">
               <Phrases>{WHY[kept.told.why]}</Phrases>
+              {kept.told.unread && (
+                <>
+                  {" "}
+                  <Phrases>ใบนี้ยังไม่ได้อ่านเรื่องที่คุณเล่ามานะ ถ้าเรื่องนั้นหนักเกินจะถือไว้คนเดียว</Phrases>
+                  <span className="phrase">
+                    โทร <a href="tel:1323">1323</a> ได้เลย
+                  </span>
+                </>
+              )}
             </p>
           )}
           <Keep key={kept.day} kept={kept}>
@@ -312,6 +346,9 @@ function Breath({ ready, skip }: { ready: boolean; skip: () => void }) {
 function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
   const [file, setFile] = useState<File | null>(null);
   const [showing, setShowing] = useState("");
+  const [failed, setFailed] = useState(false);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const { name, words, tiny } = kept.told;
 
   // Ready before the tap: phones only open the share sheet straight after one.
@@ -319,12 +356,26 @@ function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
     let here = true;
     drawPicture(moods[kept.mood], kept.told, dateOf(kept.day))
       .then((picture) => here && setFile(new File([picture], "soft-reset.jpg", { type: "image/jpeg" })))
-      .catch(() => {});
+      .catch(() => here && setFailed(true));
     return () => {
       here = false;
     };
   }, [kept]);
   useEffect(() => () => URL.revokeObjectURL(showing), [showing]);
+  // The picture is a screen of its own: the phone's back button and Escape close it, and focus returns to the button.
+  useEffect(() => {
+    if (!showing) return;
+    if (!sheet.current?.open) sheet.current?.showModal();
+    if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, "");
+    const close = () => setShowing("");
+    addEventListener("popstate", close);
+    return () => {
+      removeEventListener("popstate", close);
+      // Phones do not focus a button on a tap, so the browser would not know where to return.
+      opener.current?.focus({ preventScroll: true });
+    };
+  }, [showing]);
+  const closeSheet = () => (history.state?.sheet ? history.back() : setShowing(""));
 
   const save = async () => {
     if (!file) return;
@@ -350,20 +401,25 @@ function Keep({ kept, children }: { kept: Kept; children: React.ReactNode }) {
   return (
     <>
       <div className="row">
-        <button className="go" onClick={save} disabled={!file}>
+        <button ref={opener} className="go" onClick={save} disabled={!file}>
           เก็บการ์ดไว้
         </button>
         {children}
       </div>
+      {failed && (
+        <p className="note" role="alert">
+          ทำภาพการ์ดไม่สำเร็จ แต่การ์ดยังอยู่ตรงนี้นะ
+        </p>
+      )}
       {showing && (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label="ภาพการ์ดของคุณ">
+        <dialog ref={sheet} className="sheet" aria-label="ภาพการ์ดของคุณ" onClose={closeSheet}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={showing} alt={`${name} ${words} ลองทำตอนนี้ ${tiny}`} />
           <p>กดค้างที่ภาพเพื่อบันทึกหรือส่งต่อ</p>
-          <button className="go" autoFocus onClick={() => setShowing("")}>
+          <button className="go" autoFocus onClick={closeSheet}>
             กลับไปที่การ์ด
           </button>
-        </div>
+        </dialog>
       )}
     </>
   );

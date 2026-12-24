@@ -41,6 +41,9 @@ button {
 button:disabled {
   cursor: default;
 }
+.go:disabled {
+  opacity: 0.55;
+}
 :is(button, a):focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
@@ -105,7 +108,7 @@ main {
 .ask .note {
   margin-top: 8px;
   padding: 0 4px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   text-wrap: pretty;
 }
@@ -144,6 +147,11 @@ textarea:focus {
   outline: 0;
   border-bottom-width: 3px;
   padding-bottom: 7px;
+}
+textarea:focus-visible {
+  border-radius: 6px 6px 0 0;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 textarea::placeholder {
   color: inherit;
@@ -265,11 +273,14 @@ article + .note {
   margin-top: 14px;
   text-align: center;
 }
+/* Phone numbers are easy to hit: the touch area grows, the line of text stays where it is. */
 article a,
 .note a {
-  padding: 10px 0;
+  margin: 0 -11px;
+  padding: 13px 11px;
 }
 article .go {
+  margin: 0;
   padding: 0 24px;
 }
 .row {
@@ -307,7 +318,15 @@ article .go {
 .sheet {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+}
+.sheet[open] {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -346,6 +365,25 @@ article .go {
   }
   .card .row {
     margin-top: 12px;
+  }
+}
+/* Very short phones: the shape must still be on the first screen, because it is the only way forward. */
+@media (max-height: 620px) {
+  .ask h1 {
+    font-size: 26px;
+  }
+  .lead {
+    margin-bottom: 10px;
+  }
+  .moods button {
+    min-height: 44px;
+  }
+  .soft {
+    width: clamp(128px, 100svh - 452px, 208px);
+  }
+  .soft span {
+    inset: 36% 10px auto;
+    font-size: 14px;
   }
 }
 @media (min-width: 900px) {

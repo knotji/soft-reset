@@ -2,31 +2,36 @@ import { writeCard } from "@/lib/gemini";
 import { needsPerson } from "@/lib/help";
 import { allowed } from "@/lib/limit";
 import { moods } from "@/lib/moods";
+import { fromElsewhere, readUpTo, visitor } from "@/lib/request";
+import { tally } from "@/lib/tally";
 
 const MOST_LETTERS = 200;
+const MOST_BYTES = 2000;
 const say = (status: number, body: object) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request) {
-  if (Number(request.headers.get("content-length")) > 4000) return say(413, { problem: "size" });
-  const raw = await request.text();
-  if (raw.length > 2000) return say(413, { problem: "size" });
+  if (fromElsewhere(request)) return say(403, { problem: "origin" });
+  const raw = await readUpTo(request, MOST_BYTES);
+  if (!raw) return say(413, { problem: "size" });
   let mood: unknown;
   let text: unknown;
   try {
-    ({ mood = 0, text = "" } = JSON.parse(raw));
+    ({ mood = 0, text = "" } = JSON.parse(new TextDecoder().decode(raw)));
   } catch {
     return say(400, { problem: "form" });
   }
   if (typeof mood !== "number" || !(mood in moods) || typeof text !== "string" || text.length > MOST_LETTERS || (!mood && !text.trim()))
     return say(400, { problem: "form" });
-  if (needsPerson(text)) return say(200, { needsPerson: true });
-
-  const who = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ?? "unknown";
-  if (!allowed(who)) return say(429, { problem: "often" });
+  // Before the limit: these words get the same answer however often someone has pressed.
+  if (needsPerson(text)) return (tally.person++, say(200, { needsPerson: true }));
+  if (!allowed(visitor(request))) return (tally.often++, say(429, { problem: "often" }));
 
   try {
-    return say(200, (await writeCard(mood, text.trim())) ?? { needsPerson: true });
+    const card = await writeCard(mood, text.trim(), request.signal);
+    card ? tally.gemini++ : tally.person++;
+    return say(200, card ?? { needsPerson: true });
   } catch (error) {
+    tally.busy++;
     // Never log what the visitor wrote.
     console.error("[card]", (error as Error).message);
     return say(503, { problem: "busy" });

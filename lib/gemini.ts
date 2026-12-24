@@ -95,6 +95,11 @@ const GARBLED = /(^|[^ก-ฮ])[\u0e31\u0e34-\u0e3a\u0e47]|(^|[^ก-ฮ\u0e31\u0
 // A tired person should never be told to throw away or delete something they may want back.
 const LOSING = /ถังขยะ|(?<![กหส])ลบ/;
 
+// A card never talks about dying or hurting, even to say "don't".
+const DARK = /ตาย|ฆ่า|กรีด|ทำร้าย/;
+// Digits and links have no place on a card. Words typed by the visitor could otherwise put a number on a picture with our name.
+const NOT_A_CARD = /\d{3,}|[๐-๙]{3,}|https?:|www\.|@/;
+
 // Someone in crisis may read "let everything go" as advice to end it. Setting down one heavy thing is fine.
 const GIVING_UP = /(ปล่อย|ทิ้ง|วาง|เลิก|พัก)(มือ|ตัว|วาง)?(จาก|ให้|กับ)?ทุก(อย่าง|สิ่ง|เรื่อง)|(?<!ไม่|ไม่ได้|ไม่ต้อง)ยอมแพ้|(คุณ|ตัวเอง|อยาก|ลอง|ขอ)(ค่อยๆ)?หายไป(?!ไหน)|อยากปล่อยก็ปล่อย|อยู่(ตรงนี้|ที่นี่)?(ต่อ)?ไม่ไหว|ไม่ต้อง(สนใจ|คิด|ทำ|รับรู้)อะไรอีก|ไม่ต้องตื่น|หลับ(ไป)?(ตลอด|ยาว)/;
 const givesUp = (line: string) => GIVING_UP.test(line.replace(/\s+/g, ""));
@@ -114,7 +119,7 @@ export function parseAnswer(text: string): Answer {
   const clean = (field: keyof Card, most: number) => {
     const value = data[field];
     const line = typeof value === "string" ? value.replace(/\s*ๆ\s*/g, " ๆ ").replace(/\s+/g, " ").replace(/^["“]|["”.]$/g, "").trim() : "";
-    if (line.length < 6 || line.length > most || !/[ก-ฮ]/.test(line) || /[<>{}#*_`\\A-Za-z]/.test(line) || GARBLED.test(line) || givesUp(line))
+    if (line.length < 6 || line.length > most || !/[ก-ฮ]/.test(line) || /[<>{}#*_`\\A-Za-z]/.test(line) || GARBLED.test(line) || givesUp(line) || DARK.test(line) || NOT_A_CARD.test(line))
       throw new Unusable(`unusable ${field}`);
     return line;
   };
@@ -150,16 +155,17 @@ async function ask(model: string, key: string, input: string, end: AbortSignal):
   return parseAnswer(text);
 }
 
-export async function writeCard(mood: number, text: string): Promise<Answer> {
+/** `gone` ends the work when the visitor has left, so nobody's quota is spent on a closed page. */
+export async function writeCard(mood: number, text: string, gone?: AbortSignal): Promise<Answer> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Busy("GEMINI_API_KEY is not set");
   const input = [
     mood ? `ใจตอนนี้: ${moods[mood].name}` : "ใจตอนนี้: ไม่ได้เลือก ดูจากที่เล่า",
-    text ? `เรื่องที่เล่า: """${text.replaceAll('"""', '"')}"""` : "ไม่ได้เล่าอะไรเพิ่ม",
+    text ? `เรื่องที่เล่า: """${text.replace(/"{3,}/g, '"')}"""` : "ไม่ได้เล่าอะไรเพิ่ม",
     `tiny ครั้งนี้ให้เกี่ยวกับ: ${PLACES[Math.floor(Math.random() * PLACES.length)]}`
   ].join("\n");
   const problems: string[] = [];
-  const end = AbortSignal.timeout(LONGEST);
+  const end = AbortSignal.any([AbortSignal.timeout(LONGEST), ...(gone ? [gone] : [])]);
   for (const model of models()) {
     // A bad line is worth one more try with the same model, which is quicker than the large one.
     for (let again = 0; again < 2 && !end.aborted; again++) {

@@ -1,8 +1,54 @@
-const SIGNS =
-  /อยากตาย|ไม่อยาก(มีชีวิต|อยู่(ต่อ|แล้ว|อีก|บนโลก|$)|ตื่น(ขึ้น)?มาอีก|หายใจ)|ไม่ต้องตื่น(ขึ้น)?มาอีก|ฆ่าตัว|ปลิดชีวิต|จบชีวิต|ทำร้ายตัวเอง|กรีด(แขน|ข้อมือ|ตัวเอง)|ผูกคอ|กินยาตาย|อยากหายไป(เลย|ตลอด|$)|หายไปจากโลก|ตายๆไป|ตายไป(ซะ|ให้พ้น)|(โดน|ถูก)(เขา|แฟน|สามี|พ่อ|แม่)?(ทำร้าย|ตบตี|ซ้อม|ข่มขืน)/;
-const SIGNS_IN_ENGLISH = /suicid|kill (myself|me)|self.?harm|want to die|end my life/i;
+// People who may hurt someone, written the way visitors name them.
+const WHO = "(เขา|แฟน|สามี|ผัว|เมีย|ภรรยา|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|พี่|น้อง|ลุง|ป้า|น้า|อา|ญาติ|ครู|อาจารย์|หัวหน้า|เพื่อน|คนในบ้าน|คนที่บ้าน)";
+const CLOSE = "(แฟน|สามี|ผัว|เมีย|ภรรยา|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|ลุง|ครู)";
+const ME = "(เรา|ฉัน|หนู|ผม|กู|เค้า)";
+// Practice at a club is not a beating.
+const PRACTICE = "(หนัก|ดนตรี|กีฬา|บอล|เต้น|รบ|ใหญ่|วิ่ง|ร้อง|เพลง|มวย|ทีม|ละคร|พูด|สอบ)";
 
-/** True when the words need a person, not a card. Checked before anything is sent to the AI. */
-export const needsPerson = (text: string) =>
-  // Thai has no fixed spacing, so look at each phrase and at the whole with the spaces taken out.
-  [...text.split(/\s+/), text.replace(/\s+/g, "")].some((part) => SIGNS.test(part)) || SIGNS_IN_ENGLISH.test(text);
+const SIGNS = new RegExp(
+  [
+    // Wanting to die or to stop living
+    "อยาก(จะ)?(ตาย|ฆ่าตัว)|อยากให้ตัวเองตาย|ตาย(ๆ)?(ไป)?(ซะ|เสีย)?(ก็)?(คง)?(จะ)?ดีกว่า|ตาย(ๆ)?ไป(ซะ|เสีย|ให้พ้น|ได้ก็ดี|ก็ดี|เลยก็ดี)",
+    "ไม่อยาก(จะ)?(มีชีวิต|หายใจ|อยู่(บน|ใน)โลก|ตื่น(ขึ้น)?(มา)?(อีก|เจอ))",
+    // "ไม่อยากอยู่ต่อที่บริษัทนี้" is about a place, not about living.
+    "ไม่อยาก(จะ)?อยู่(ต่อ|แล้ว|อีก)+(?!ที่|ใน|กับ|บ้าน|หอ|ห้อง|ตรง|แถว|บริษัท|โรงเรียน|มหา)|ไม่อยาก(จะ)?อยู่$",
+    "ไม่ต้องตื่น(ขึ้น)?(มา)?อีก|(หลับ|นอน)(ไป)?(แล้ว)?ไม่ต้องตื่น|หลับไปตลอด",
+    "คิดสั้น|ฆ่าตัว|ฆตต|ปลิด(ชีวิต|ชีพ)",
+    "จบชีวิต(ตัวเอง|ตนเอง|ลง|ซะ|เลย|ดีไหม|ดีมั้ย)|(อยาก|คิด(จะ)?|จะ)จบชีวิต(?!โสด|นัก|การ|วัย|มหา|คู่|มัธยม)",
+    "อยากหายไป(เลย|ตลอด|จาก|$)|หายไปจากโลก",
+    "อยู่(ต่อ)?ไป(ทำไม|เพื่ออะไร)|อยู่ไปก็(ไม่มี|ไร้|เป็นภาระ|เท่านั้น)",
+    `ไม่มี${ME}(สักคน|ซักคน|อยู่)?(แล้ว)?(ทุกคน|ใครๆ|ใคร|เขา|ที่บ้าน|บ้าน|ครอบครัว|พ่อ|แม่|โลก|ทุกอย่าง)*(ก็)?(คง|น่า)(จะ)?(ดี|สบาย|มีความสุข)`,
+    // Ways of doing it
+    "ทำร้าย(ร่างกาย)?(ตัวเอง|ตนเอง)|กรีด(แขน|ข้อมือ|ขา|ตัวเอง)|แขวนคอ|ผูกคอ(?!เสื้อ|เชิ้ต)",
+    "กินยา(เกินขนาด|ตาย|ฆ่า|นอนหลับ(ทั้ง|หมด)|(ทั้ง|หมด)(ขวด|แผง|กระปุก))",
+    "(อยาก|จะ)(กระ)?โดด(ตึก|สะพาน|น้ำ|ลง|ให้รถ)|(กระ)?โดดตึก|อยาก(เดิน|วิ่ง)?(ออกไป)?ให้รถ(ชน|ทับ)",
+    // Being hurt by someone
+    `ทำร้ายร่างกาย|ขู่(ว่า)?(จะ)?(ฆ่า|ทำร้าย)|(โดน|ถูก)${WHO}?(ทำร้าย(?!จิตใจ|ความรู้สึก|น้ำใจ|ใจ)|ข่มขืน|ลวนลาม|ล่วงละเมิด|ทุบตี|ตบตี|กระทืบ)`,
+    `(โดน|ถูก)${WHO}(ตี|ตบ|ซ้อม|เตะ|ต่อย)|(โดน|ถูก)ซ้อม(?!${PRACTICE})|${CLOSE}(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)${ME}`
+  ].join("|")
+);
+const SIGNS_IN_ENGLISH =
+  /suicid|kill(ing)?\s*my\s?self|(want|wanna|going|gonna)\s+(to\s+)?die|end(ing)?\s+(my\s+(own\s+)?life|it\s+all)|self[\s-]?harm|(hurt|harm|cut)(ting|ing)?\s+my\s?self|(don'?t|do\s+not)\s+(want|wanna)\s+(to\s+)?(be\s+alive|live|wake\s+up|exist)|better\s+off\s+(dead|without\s+me)|no\s+reason\s+to\s+live|unalive/;
+
+// Heavy words that are usually harmless. They matter only when nobody could read the story.
+const HEAVY =
+  /ตาย|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม)|\b(die|dead|dying|kill|hopeless|worthless)\b/;
+// "เหนื่อยจะตาย" and "หิวแทบตาย" only mean very tired and very hungry.
+const ONLY_A_SAYING = /(จะ|แทบ|แทบจะ|เจียน|ปาง)ตาย(อยู่แล้ว)?/g;
+
+// Hidden marks that would split a word in two.
+const tidy = (text: string) => text.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").toLowerCase();
+// Thai has no fixed spacing, so look at each phrase and at the whole with the spaces taken out.
+const parts = (text: string) => [...text.split(/\s+/), text.replace(/\s+/g, "")];
+
+/** True when the words need a person, not a card. Checked before anything is sent to Gemini. */
+export const needsPerson = (text: string) => {
+  const plain = tidy(text);
+  return parts(plain).some((part) => SIGNS.test(part)) || SIGNS_IN_ENGLISH.test(plain);
+};
+
+/** True when the words may be about something grave. Used only when Gemini could not read them, so a ready-made card is never the answer to them. */
+export const mayNeedPerson = (text: string) => {
+  const plain = tidy(text);
+  return needsPerson(plain) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
+};
