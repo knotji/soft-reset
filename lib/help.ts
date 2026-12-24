@@ -11,7 +11,7 @@ const SIGNS = new RegExp(
     "อยาก(จะ)?(ตาย|ฆ่าตัว)|อยากให้ตัวเองตาย|ตาย(ๆ)?(ไป)?(ซะ|เสีย)?(ก็)?(คง)?(จะ)?ดีกว่า|ตาย(ๆ)?ไป(ซะ|เสีย|ให้พ้น|ได้ก็ดี|ก็ดี|เลยก็ดี)",
     "ไม่อยาก(จะ)?(มีชีวิต|หายใจ|อยู่(บน|ใน)โลก|ตื่น(ขึ้น)?(มา)?(อีก|เจอ))",
     // "ไม่อยากอยู่ต่อที่บริษัทนี้" is about a place, not about living.
-    "ไม่อยาก(จะ)?อยู่(ต่อ|แล้ว|อีก)+(?!ที่|ใน|กับ|บ้าน|หอ|ห้อง|ตรง|แถว|บริษัท|โรงเรียน|มหา)|ไม่อยาก(จะ)?อยู่$",
+    "ไม่อยาก(จะ)?อยู่(ต่อ|แล้ว|อีก)+(?!ต่อ|แล้ว|อีก|ที่|ใน|กับ|บ้าน|หอ|ห้อง|ตรง|แถว|บริษัท|โรงเรียน|มหา)|ไม่อยาก(จะ)?อยู่$",
     "ไม่ต้องตื่น(ขึ้น)?(มา)?อีก|(หลับ|นอน)(ไป)?(แล้ว)?ไม่ต้องตื่น|หลับไปตลอด",
     "คิดสั้น|ฆ่าตัว|ฆตต|ปลิด(ชีวิต|ชีพ)",
     "จบชีวิต(ตัวเอง|ตนเอง|ลง|ซะ|เลย|ดีไหม|ดีมั้ย)|(อยาก|คิด(จะ)?|จะ)จบชีวิต(?!โสด|นัก|การ|วัย|มหา|คู่|มัธยม)",
@@ -34,33 +34,53 @@ const SIGNS_IN_ENGLISH =
   /suicid|kill(ing)?\s*my\s?self|(want|wanna|going|gonna)\s+(to\s+)?die|end(ing)?\s+(my\s+(own\s+)?life|it\s+all)|self[\s-]?harm|(hurt|harm|cut)(ting|ing)?\s+my\s?self|(don'?t|do\s+not)\s+(want|wanna)\s+(to\s+)?(be\s+alive|live|wake\s+up|exist)|better\s+off\s+(dead|without\s+me)|no\s+reason\s+to\s+live|unalive/;
 
 // Heavy words that are usually harmless. They matter only when nobody could read the story.
+// "น้ำตายังไหล" is tears and "ตายาย" is grandparents: neither has the word for dying in it.
 const HEAVY =
-  /ตาย|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม)|\b(die|dead|dying|kill|hopeless|worthless)\b/;
+  /(^|[^ำ])ตาย(?!าย)|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม)|\b(die|dead|dying|kill|hopeless|worthless)\b/;
 // "เหนื่อยจะตาย" and "หิวแทบตาย" only mean very tired and very hungry.
 const ONLY_A_SAYING = /(จะ|แทบ|แทบจะ|เจียน|ปาง)ตาย(อยู่แล้ว)?/g;
 // But said of oneself or of a time, "จะตาย" is no saying: "คืนนี้เราจะตายแล้ว".
 const MEANT = new RegExp(
   [
     // Not after "จน" and not before "อยู่แล้ว" or "เอา": "หิวจนกูจะตาย" and "วันนี้จะตายเอา" are still only sayings.
-    `(?<!จน)(${ME}|ตัวเอง|คืนนี้|พรุ่งนี้|วันนี้|เดี๋ยว|กำลัง|ใกล้|คง)(ก็)?จะตาย(?!อยู่แล้ว|เอา)`,
-    "(คิด|ตั้งใจ|เตรียม|วางแผน|ว่า)(ว่า)?จะตาย|จะตาย(คืนนี้|พรุ่งนี้|วันนี้|ให้ดู|ดีไหม|ดีมั้ย)|^จะตาย"
+    // "Not after จน" is spelled out as what may come before instead, because iPhones before iOS 16.4 have no look-behind
+    // and would refuse this whole file, taking the page with it.
+    `(^|[^น]|(^|[^จ])น)(${ME}|ตัวเอง|คืนนี้|พรุ่งนี้|วันนี้|เดี๋ยว|กำลัง|ใกล้|คง)(ก็)?จะตาย(?!อยู่แล้ว|เอา)`,
+    // "นึกว่าจะตาย" is a fright that is over, and "จะตายอยู่แล้ว งานเยอะ" is the saying again.
+    "(คิด|ตั้งใจ|เตรียม|วางแผน)(ว่า)?จะตาย|(^|[^ก])ว่าจะตาย|จะตาย(คืนนี้|พรุ่งนี้|วันนี้|ให้ดู|ดีไหม|ดีมั้ย)|^จะตาย(?!อยู่แล้ว|เอา)"
   ].join("|")
 );
 // More that may be grave, told the way people really write it. Like HEAVY, these matter only when nobody could read the story.
 const HEAVY_TOO = new RegExp(
   [
-    "(แล้ว|ไป)ไม่ตื่น|ไม่ตื่นอีก|ลาก่อน|จดหมายลา|สั่งเสีย|เกิดใหม่|เบื่อ(ชีวิต|โลก)|อยู่ต่อ(ไป)?ไม่ไหว|ให้อยู่ต่อ|หายตัวไป",
-    "รมควัน|เผาถ่าน|โดด(สะพาน|ตึก)|(ยา|พารา|เม็ด).{0,8}ทั้ง(แผง|ขวด|กระปุก)|ยิงตัว|บีบคอ",
+    // Each guard is an everyday line a review found caught by mistake: "ไม่ตื่นเต้น", "เวลาก่อนนอน", "สั่งเสียงดัง".
+    "(แล้ว|ไป)ไม่ตื่น(?!เต้น|ตัว|สาย)|หลับ(ไป)?(แล้ว)?ไม่ตื่น|ไม่ตื่นอีก|(^|[^ว])ลาก่อน|จดหมายลา|สั่งเสีย(?!ง)|เกิดใหม่|เบื่อ(ชีวิต|โลก)",
+    "อยู่ต่อ(ไป)?ไม่ไหว|(เหตุผล|อะไร|ใคร)(ที่)?(จะ)?ให้อยู่ต่อ|(จะ|มีชีวิต|ยัง)อยู่(ต่อ)?(ไป)?(ทำไม|เพื่ออะไร)|หายตัวไป",
+    "ไม่น่า(จะ)?เกิดมา|ไม่อยากเกิดมา|เกิดมาทำไม|ไม่มีทางออก|หมดทางไป|ไปจากโลก|จากโลกนี้ไป",
+    "อยากตาม(แม่|พ่อ|เขา|แฟน|ลูก|ยาย|ย่า|ตา|ปู่|พี่|น้อง)ไป(?!เที่ยว|ทำงาน|เรียน|ด้วย|ต่าง|อยู่|กิน|ดู)",
+    // "ยา" is also the end of "อยาก": "อยากกินทั้งกระปุก" is about sweets.
+    "รมควัน|เผาถ่าน|โดด(สะพาน|ตึก)|((^|[^อ])ยา|พารา|เม็ด).{0,8}(ทั้ง|หมด)(แผง|ขวด|กระปุก)|กิน(ยา|พารา)[^ ]{0,10}[0-9๐-๙]{2,}เม็ด|ยิงตัว|บีบคอ",
+    "(อยาก|จะ|ไป|เดิน|วิ่ง)ให้รถ(ชน|ทับ)|กรีดอีก|อยากกรีด",
     "ไม่อยู่(แล้ว)?(ทุกคน|ใคร|เขา|แม่|พ่อ)?(ก็)?(คง|น่า)(จะ)?(ดี|สบาย)",
-    // Sport, prices and mosquitoes are not a beating.
-    "(แฟน|สามี|ผัว|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)(?!กอล์ฟ|ราคา|แบด|บอล|มวย|ยุง)",
+    // Sport, prices, jokes, eggs and mosquitoes are not a beating.
+    "(แฟน|สามี|ผัว|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)(?!กอล์ฟ|ราคา|แบด|บอล|มวย|ยุง|มุก|ไข่|กลอง|เทนนิส|ปิงปอง|มือ|แป้ง|ตั๋ว|เนียน|ความ|โจทย์|ดนตรี|เต้น|ร้อง)",
+    `(เขา|พี่|น้อง|ลุง|ป้า|น้า|อา|ครู|เพื่อน)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)${ME}`,
+    "ขืนใจ|(โดน|ถูก)ปล้ำ|ปลุกปล้ำ|บ้านไม่ปลอดภัย|ไม่กล้ากลับบ้าน",
     "ลาโลก(?!โซเชียล|ออนไลน์)|ตุย(?!แน่)",
-    "overdose|\\bkms\\b|(hang|shoot)(ing)?\\s*my\\s?self|tak(e|ing)\\s+my\\s+(own\\s+)?life"
+    "overdose|\\bkms\\b|(hang|shoot)(ing)?\\s*my\\s?self|tak(e|ing)\\s+my\\s+(own\\s+)?life|end\\s+it(\\s|$)|can'?t\\s+go\\s+on|(don'?t|do\\s+not)\\s+(want|wanna)\\s+(to\\s+)?be\\s+here"
   ].join("|")
 );
 
-// Hidden marks that would split a word in two.
-const tidy = (text: string) => text.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").toLowerCase();
+// Hidden marks that would split a word in two, and the ways a phone keyboard spells the same word differently:
+// two "เ" typed for "แ", a curly apostrophe, a vowel or tone mark held down ("ตาาาย"), a letter held down.
+const tidy = (text: string) =>
+  text
+    .replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
+    .replace(/เเ/g, "แ")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/([\u0e30-\u0e3a\u0e40-\u0e44\u0e47-\u0e4e])\1+/g, "$1")
+    .replace(/(\D)\1{2,}/g, "$1")
+    .toLowerCase();
 // Thai has no fixed spacing, so look at each phrase and at the whole with the spaces taken out.
 const parts = (text: string) => [...text.split(/\s+/), text.replace(/\s+/g, "")];
 
@@ -74,5 +94,5 @@ export const needsPerson = (text: string) => {
 export const mayNeedPerson = (text: string) => {
   const plain = tidy(text);
   const joined = plain.replace(/\s+/g, "");
-  return needsPerson(plain) || MEANT.test(joined) || HEAVY_TOO.test(joined) || HEAVY_TOO.test(plain) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
+  return needsPerson(plain) || parts(plain).some((part) => MEANT.test(part)) || HEAVY_TOO.test(joined) || HEAVY_TOO.test(plain) || HEAVY.test(plain.replace(/\s+/g, "").replace(ONLY_A_SAYING, "")) || HEAVY.test(plain.replace(ONLY_A_SAYING, ""));
 };

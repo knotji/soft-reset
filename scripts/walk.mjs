@@ -121,6 +121,13 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: "navigator.canShar
 await send("Page.addScriptToEvaluateOnNewDocument", { source: fs.readFileSync("node_modules/jsqr/dist/jsQR.js", "utf8") });
 await size(390, 844);
 
+if (!process.env.WALK_URL) {
+  console.log("older phones");
+  // One look-behind in a file sent to the browser stops iPhones before iOS 16.4 from reading that whole file.
+  const files = fs.readdirSync(".next/static", { recursive: true }).filter((file) => String(file).endsWith(".js"));
+  const bad = files.filter((file) => /\(\?<[=!]/.test(fs.readFileSync(path.join(".next/static", String(file)), "utf8")));
+  check(files.length > 3 && !bad.length, `no look-behind pattern in the ${files.length} files sent to the browser${bad.length ? `: ${bad.join(", ")}` : ""}`);
+}
 console.log("headers");
 const head = await fetch(url).then((r) => r.headers);
 for (const name of ["content-security-policy", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy"]) check(head.has(name), name);
@@ -151,8 +158,11 @@ await page("document.querySelector('textarea').focus()");
 check(await until("getComputedStyle(document.querySelector('#where')).visibility==='visible'&&/Gemini ของ Google/.test(document.querySelector('#where').innerText)", 2000), "it appears the moment the visitor taps the box to type");
 await page("document.querySelector('textarea').blur()");
 await type("ว");
-check(await until("getComputedStyle(document.querySelector('#where')).visibility==='visible'", 2000), "and stays while there are words in the box, before anything is sent");
+// Longer than the fade, or a line on its way out would still count as there.
+await wait(700);
+check(await page("return getComputedStyle(document.querySelector('#where')).visibility==='visible'"), "and stays while there are words in the box, before anything is sent");
 await type("");
+check(await until("getComputedStyle(document.querySelector('#where')).visibility==='hidden'", 2000), "with the box empty and left, the first screen is quiet again");
 const long = await page("return history.length");
 for (const round of [1, 2]) {
   await tap("เหนื่อย");

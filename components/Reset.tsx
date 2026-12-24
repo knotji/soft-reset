@@ -104,7 +104,7 @@ export default function Reset() {
   const [slow, setSlow] = useState(false);
   const shown = useRef<Kept | null>(null);
   // The feeling chosen before an old card was opened: looking at that card must not change it.
-  const before = useRef(0);
+  const before = useRef<number | null>(null);
   const show = useCallback((next: Kept, isNew = false) => {
     shown.current = next;
     setSlow(isNew);
@@ -127,7 +127,12 @@ export default function Reset() {
       else {
         // A refresh in the middle of the breath starts over.
         if (location.hash) history.replaceState(null, "", "/");
-        if (!fresh.current) return (setMood(before.current), setPhase("home"));
+        if (!fresh.current) {
+          // Put back once, then forgotten: a feeling chosen later must not be swapped for this one.
+          if (before.current !== null) setMood(before.current);
+          before.current = null;
+          return setPhase("home");
+        }
         fresh.current = false;
         go(() => {
           setText("");
