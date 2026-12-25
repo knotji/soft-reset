@@ -225,3 +225,25 @@ it("lists only icons that exist at the size it claims", async () => {
     expect(`${image.width}x${image.height}`).toBe(sizes);
   }
 });
+
+describe("rude words", () => {
+  it("never go on a card, whatever Gemini wrote", () => {
+    for (const words of ["เหนื่อยแบบนี้แม่งหนักจริง นั่งก่อนนะ", "วันนี้มันเหี้ยมากเลยใช่ไหม พักก่อนนะ", "ช่างหัวมึงเถอะ วันนี้พอแค่นี้ก่อน"])
+      expect(() => parseAnswer(JSON.stringify({ ...good, words })), words).toThrow();
+    expect(() => parseAnswer(JSON.stringify({ ...good, name: "ใจที่เหนื่อยชิบหาย" }))).toThrow();
+    expect(() => parseAnswer(JSON.stringify({ ...good, tiny: "บอกตัวเองเบา ๆ ว่าช่างแม่งสักหนึ่งนาที" }))).toThrow();
+  });
+
+  it("in a story are someone letting it out: they still get a card, and a rude card is asked for again", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    const ask = vi
+      .fn<(...given: Parameters<typeof fetch>) => Promise<Response>>()
+      .mockResolvedValueOnce(reply({ ...good, words: "งานแม่งเยอะจริง เหนื่อยได้นะ พักก่อน" }))
+      .mockResolvedValue(reply(good));
+    vi.stubGlobal("fetch", ask);
+    const response = await send({ mood: 1, text: "แม่งเหนื่อยชิบหาย หัวหน้าเหี้ยมาก" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ name: good.name, words: good.words, tiny: good.tiny });
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
