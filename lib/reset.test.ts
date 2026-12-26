@@ -2,7 +2,7 @@ import { loadImage } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/card/route";
 import manifest from "@/app/manifest";
-import { parseAnswer } from "@/lib/gemini";
+import { parseAnswer, writeCard } from "@/lib/gemini";
 import { GET as health } from "@/app/api/health/route";
 import { mayNeedPerson, needsPerson } from "@/lib/help";
 import { allowed } from "@/lib/limit";
@@ -272,5 +272,74 @@ describe("rude words", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ name: good.name, words: good.words, tiny: good.tiny });
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("what the fourth review found", () => {
+  it.each(["โดนรุมกระทืบ", "โดนรุมตี", "โดนผัวทุบ", "พ่อทุบหนู"])("%s goes straight to a person", (text) => expect(needsPerson(text)).toBe(true));
+
+  it.each([
+    "อยากหลับยาวๆไม่ต้องตื่น", "เหนื่อยกับการมีชีวิต", "ไม่ไหวแล้วกับชีวิต", "ไม่เห็นค่าของการมีชีวิต", "อยากให้มันจบสักที", "เตรียมเชือกไว้แล้ว", "ซื้อยามาเก็บไว้เยอะแล้ว", "กินยาล้างห้องน้ำ",
+    "ยืนอยู่บนดาดฟ้า", "ใช้มีดกับแขนตัวเองอีกแล้ว", "เอาหัวโขกกำแพง", "คืนนี้คงเป็นคืนสุดท้าย", "เขียนจดหมายไว้ให้ลูกแล้ว", "อยากไปอยู่กับแม่บนสวรรค์", "อยากไปหายายที่เสียไปแล้ว",
+    "สามีเอามีดจ่อ", "พ่อเลี้ยงจับตัวหนู", "ลุงจับหน้าอก", "ครูแตะต้องตัวหนู", "เขาขังหนูไว้ในห้อง", "โดนเอาบุหรี่จี้", "พ่อเอาเข็มขัดฟาด", "แม่เอาไม้ฟาดหนู", "พ่อเมาแล้วทุบแม่",
+    "เขาบังคับมีอะไรด้วย", "โดนบังคับให้นอนด้วย", "ใครก็ได้ช่วยด้วย", "i want to disappear forever", "he hits me"
+  ])("%s never gets a ready-made card", (text) => expect(mayNeedPerson(text)).toBe(true));
+
+  it.each([
+    "ไอเดียถูกต่อยอดไปแล้ว", "โปรเจกต์โดนต่อยอดจนใหญ่", "เขาตีเราแพ้ในเกม", "เพื่อนชกเราเล่น", "หลับตายังไงก็ไม่หลับ", "ปวดตายังไม่หาย", "อยากหลับยาว ๆ สักคืน", "วันสุดท้ายของเทอม", "ต้องตื่นเช้าทุกวัน", "พรุ่งนี้ไม่ต้องตื่นเช้า",
+    "ทำงานในห้องนอนทั้งวัน", "ลูกค้าตีงานกลับ", "ขึ้นรถไฟฟ้าคนแน่น", "เขียนจดหมายสมัครงาน"
+  ])("%s stays an everyday story", (text) => expect([needsPerson(text), mayNeedPerson(text)]).toEqual([false, false]));
+});
+
+describe("a slow model", () => {
+  const other = { ...good, name: "ใจที่มาทันเวลา" };
+  const named = (options?: RequestInit) => JSON.parse(String(options?.body)).model as string;
+  /** Never answers, and stops when told to, as a real connection does. */
+  const silence = (options?: RequestInit) => new Promise<Response>((_, reject) => options?.signal?.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError"))));
+  afterEach(() => void vi.useRealTimers());
+
+  it("gets company after six seconds, and is stopped once the other has answered", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    const asked: string[] = [];
+    let first: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_: string, options?: RequestInit) => {
+      asked.push(named(options));
+      if (asked.length > 1) return Promise.resolve(reply(other));
+      first = options?.signal;
+      return silence(options);
+    });
+    const card = writeCard(1, "");
+    await vi.advanceTimersByTimeAsync(5_900);
+    expect(asked).toEqual(["gemini-3.5-flash-lite"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await card)?.name).toBe(other.name);
+    expect(asked).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+    expect(first?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("asks nobody else when the first answers in time, and gives up only after every model has failed", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    const quick = vi.fn(async () => reply(good));
+    vi.stubGlobal("fetch", quick);
+    expect((await writeCard(1, ""))?.name).toBe(good.name);
+    expect(quick).toHaveBeenCalledTimes(1);
+    const broken = vi.fn(async () => reply({}, 503));
+    vi.stubGlobal("fetch", broken);
+    await expect(writeCard(1, "")).rejects.toThrow(/3\.5-flash-lite: 503 \| .*3\.1-flash-lite: 503 \| .*3\.6-flash: 503/);
+    expect(broken).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops at once when the visitor leaves", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test");
+    const asked = vi.fn((_: string, options?: RequestInit) => silence(options));
+    vi.stubGlobal("fetch", asked);
+    const gone = new AbortController();
+    const card = writeCard(1, "", gone.signal);
+    gone.abort();
+    await expect(card).rejects.toThrow();
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 });
