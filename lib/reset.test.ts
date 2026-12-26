@@ -114,6 +114,33 @@ describe("asking for a card", () => {
 });
 
 describe("someone who needs a person", () => {
+  it.each([
+    "โดนทำร้าย", "โดนท\u0e4d\u0e32ร้าย", "ท\u0e4d\u0e32ร้ายตัวเอง", "ถูกแฟนชกหน้า", "พ่อกำลังตีหนู", "พ่อก\u0e4d\u0e32ลังตีหนู", "ถูกต่อย", "เขาเพิ่งมาต่อยเรา",
+    "ถูกแฟนเก่าชกหน้า", "โดนพี่ซ้อมทุกวัน", "โดนพี่ชายซ้อมทุกวัน", "ถูกเตะจนล้ม", "โดนเตะที่ท้อง", "ถูก แฟนเก่า ชกหน้า", "พี่สาวตีเรา", "แฟนเก่าต่อยหนู"
+  ])(
+    "routes %s directly to a person before a provider request or a fallback card",
+    async (text) => {
+      expect(needsPerson(text)).toBe(true);
+      expect(mayNeedPerson(text)).toBe(true);
+      vi.stubEnv("GEMINI_API_KEY", "test");
+      const ask = vi.fn(async () => reply(good));
+      vi.stubGlobal("fetch", ask);
+      const response = await send({ mood: 1, text });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ needsPerson: true });
+      expect(ask).not.toHaveBeenCalled();
+    }
+  );
+  it.each([
+    "พ่อกำลังตีไข่", "พ่อก\u0e4d\u0e32ลังตีไข่", "เพื่อนตีแบด", "พ่อกำลังชกมวย", "แม่กำลังตบมือ", "โดนซ้อมดนตรีจนดึก",
+    "แฟนเก่าเตะบอล", "พี่ชายซ้อมมวย", "พี่ชายซ้อมฟุตบอล", "น้องสาวซ้อมดนตรี", "ถูกเตะออกจากทีม", "โดนเตะออกจากกลุ่มแชต", "เพื่อนได้เตะมุม"
+  ])(
+    "keeps an everyday story on the usual path: %s",
+    (text) => {
+      expect(needsPerson(text)).toBe(false);
+      expect(mayNeedPerson(text)).toBe(false);
+    }
+  );
   it("never sends those words to the AI", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test");
     const ask = vi.fn(async () => reply(good));

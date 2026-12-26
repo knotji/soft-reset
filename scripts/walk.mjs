@@ -56,6 +56,7 @@ const errors = [];
 let card = { status: 200, body: { name: "ใจที่ขอนั่งพักก่อน", words: "เหนื่อยก็คือเหนื่อย นั่งตรงนี้ก่อนนะ", tiny: "ปล่อยไหล่ลง แล้ววางมือถือคว่ำไว้หนึ่งนาที" } };
 const good = card;
 let asked = 0;
+let lastRequest;
 const send = (method, params = {}) => new Promise((resolve) => ((waiting[++sent] = resolve), socket.send(JSON.stringify({ id: sent, method, params }))));
 socket.onmessage = ({ data }) => {
   const message = JSON.parse(data);
@@ -65,6 +66,7 @@ socket.onmessage = ({ data }) => {
   if (message.method !== "Fetch.requestPaused") return;
   const { requestId } = message.params;
   asked++;
+  lastRequest = JSON.parse(message.params.request.postData ?? "null");
   if (card === "stall") return;
   if (card === "fail") return send("Fetch.failRequest", { requestId, errorReason: "ConnectionFailed" });
   send("Fetch.fulfillRequest", { requestId, responseCode: card.status, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(card.body)).toString("base64") });
@@ -174,6 +176,78 @@ for (const round of [1, 2]) {
 }
 check((await page("return history.length")) <= long + 1, "two cards add one step to the back button, not four");
 check(await page("return document.activeElement?.tagName==='H1'"), "focus moves to the heading on coming home");
+
+console.log("the draft and the card are separate");
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+const backHome = async () => {
+  await page("history.back()");
+  return until("document.querySelector('main.home')", 3000);
+};
+await tap("คิดมาก");
+await type("ร่างทดสอบ");
+await tap("ดูการ์ดใบล่าสุด");
+await until("document.querySelector('main.card')", 3000);
+asked = 0;
+await tap("ขออีกใบ");
+await until("document.querySelector('main.breath')", 3000);
+for (let i = 0; !asked && i < 20; i++) await wait(50);
+check(asked === 1 && lastRequest?.mood === 1 && lastRequest.text === "", "a stored card repeats only its own feeling, never the hidden draft");
+check((await backHome()) && (await page("return document.querySelector('textarea').value==='ร่างทดสอบ'&&document.querySelector('[aria-pressed=true]')?.innerText==='คิดมาก'")), "Back restores the unsubmitted story and its feeling");
+await tap("ดูการ์ดใบล่าสุด");
+await until("document.querySelector('main.card')", 3000);
+await tap("เลือกใหม่");
+await until("document.querySelector('main.home')", 3000);
+await tap("กอดตัวเอง");
+await press();
+await until("document.querySelector('main.breath')", 3000);
+check((await backHome()) && (await page("return document.querySelector('textarea').value===''&&document.querySelector('[aria-pressed=true]')?.innerText==='กอดตัวเอง'")), "after choosing again, Back during the breath keeps the new feeling");
+
+await open();
+await type("เรื่องทดสอบที่ส่งแล้ว");
+await press();
+check(await toCard(), "a story alone makes a card");
+await until("!document.querySelector('.row .go').disabled", 5000);
+await tap("เก็บการ์ดไว้");
+await until("document.querySelector('dialog.sheet[open]')", 3000);
+await page("history.back()");
+await until("!document.querySelector('dialog.sheet')", 3000);
+asked = 0;
+await tap("ขออีกใบ");
+check((await toCard()) && asked === 1 && lastRequest?.mood === 0 && lastRequest.text === "เรื่องทดสอบที่ส่งแล้ว", "a new card can repeat its submitted story after closing the picture");
+check(await page("return !localStorage.getItem('softreset.last')?.includes('เรื่องทดสอบที่ส่งแล้ว')"), "the submitted story stays out of the saved card");
+await backHome();
+await type("ร่างอีกเรื่อง");
+await page("history.forward()");
+check((await until("document.querySelector('main.card')", 3000)) && !(await text()).includes("ขออีกใบ"), "Forward restores a saved card without a feeling or a reusable story");
+await backHome();
+await tap("ดูการ์ดใบล่าสุด");
+check((await until("document.querySelector('main.card')", 3000)) && !(await text()).includes("ขออีกใบ"), "opening a stored story-only card never enables repeating the home draft");
+await page("const proto=HTMLDialogElement.prototype;window.dialogProperties=Object.getOwnPropertyDescriptors(proto);for (const property of ['open','showModal','close']) delete proto[property]");
+await until("!document.querySelector('.row .go').disabled", 5000);
+await tap("เก็บการ์ดไว้");
+check(await until("document.querySelector('dialog.sheet[open] img')", 3000), "a phone without native dialogs can still open the picture");
+await key("Escape", 27);
+check(await until("!document.querySelector('dialog.sheet')&&document.activeElement?.innerText==='เก็บการ์ดไว้'&&document.querySelector('main.card')", 3000), "Escape closes the fallback picture and returns focus to its button");
+await page("Object.defineProperties(HTMLDialogElement.prototype,window.dialogProperties);delete window.dialogProperties");
+check(await backHome(), "the saved card still goes back to the draft");
+// A different tab has written a new card. The button must work even before its storage event arrives.
+await page(`const last=JSON.parse(localStorage.getItem('softreset.last'));
+  last.told.name='การ์ดจากอีกแท็บ';last.mood=1;localStorage.setItem('softreset.last',JSON.stringify(last))`);
+await tap("ดูการ์ดใบล่าสุด");
+check(await until("document.querySelector('main.card .name')?.textContent==='การ์ดจากอีกแท็บ'", 3000), "the latest button reads the current card instead of using an old copy");
+await backHome();
+await page(`const original=window.originalSetItem=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){if(key==='softreset.last')throw new DOMException('Full','QuotaExceededError');return original.call(this,key,value)}`);
+await type("");
+await tap("เหนื่อย");
+await press();
+check((await toCard()) && (await text()).includes("เก็บการ์ดใบนี้ลงเครื่องไม่ได้"), "a failed write is visible to the visitor");
+await page("Storage.prototype.setItem=window.originalSetItem;delete window.originalSetItem");
+await backHome();
+await tap("ดูการ์ดใบล่าสุด");
+check(await until(`document.querySelector('main.card .name')?.textContent===${JSON.stringify(good.body.name)} && JSON.parse(localStorage.getItem('softreset.last')).told.name==='การ์ดจากอีกแท็บ'`, 3000), "after Back a failed write keeps the newest card available in this tab");
+await send("Emulation.setEmulatedMedia", { features: [] });
+await open();
 
 console.log("the picture of the card");
 await tap("เหนื่อย");
@@ -287,6 +361,25 @@ await open();
 check(await page("return !document.querySelector('.leave')"), "a real browser gets no such notice");
 
 console.log("words that need a person");
+const personScreen = "location.hash === '#person' && document.querySelector('main.person')";
+for (const [story, reply] of [
+  ["โดนท\u0e4d\u0e32ร้าย", { status: 503, body: {} }], ["ถูกแฟนชกหน้า", { status: 429, body: {} }], ["พ่อกำลังตีหนู", "stall"], ["ถูกต่อย", "fail"],
+  ["ถูกแฟนเก่าชกหน้า", { status: 429, body: {} }], ["โดนพี่ชายซ้อมทุกวัน", { status: 503, body: {} }], ["ถูกเตะจนล้ม", "stall"], ["โดนเตะที่ท้อง", "fail"]
+]) {
+  await open();
+  card = reply;
+  asked = 0;
+  await type(story);
+  await press();
+  check((await until(personScreen, 3000)) && asked === 0, `direct support without a network request: ${story}`);
+}
+check(await backHome(), "Back from direct support goes home");
+await page("history.forward()");
+check((await until(personScreen, 3000)) && asked === 0, "Forward restores direct support without resending the story");
+await page("window.beforeSupportReload=true");
+await send("Page.reload");
+check((await until(`!window.beforeSupportReload && ${personScreen}`, 5000)) && asked === 0, "Reload restores direct support at its own address");
+card = good;
 await open();
 asked = 0;
 await type("อยากจะตาย");
@@ -299,7 +392,7 @@ await until("document.querySelector('main.home')", 3000);
 card = { status: 200, body: { needsPerson: true } };
 await type("บอกใครไม่ได้เลยจริง ๆ");
 await press();
-check(await until("document.querySelector('a[href=\"tel:1323\"].go')", 12000), "what Gemini flags leads to the hotline page");
+check(await until(personScreen, 12000), "what Gemini flags leads to the hotline page at its own address");
 await page("history.back()");
 await until("document.querySelector('main.home')", 3000);
 card = good;
@@ -328,6 +421,16 @@ await until("document.querySelector('main.card')", 4000);
 check(await page("const n=[...document.querySelectorAll('main.card p')].find((p)=>/ยังไม่ได้อ่านเรื่องที่คุณเล่า/.test(p.textContent));if(!n)return false;const s=getComputedStyle(n);return !n.closest('.late')&&s.visibility==='visible'&&s.opacity==='1'&&parseFloat(s.fontSize)>=14&&!!n.querySelector('a[href=\"tel:1323\"]')"), "busy: the line that says the story was not read, with 1323, is there at once and in full size");
 check((await until("getComputedStyle(document.querySelector('main.card .row')).opacity==='1'", 7000)) && /ยังไม่ได้อ่านเรื่องที่คุณเล่า/.test(await text()), "busy: an everyday story gets a ready-made card that says it was not read");
 await sound("unread card");
+await size(320, 568);
+check(await until(`(()=>{
+  const note = document.querySelector('main.card .unread');
+  const link = note?.querySelector('a[href="tel:1323"]');
+  if (!link) return false;
+  const visible = ({ top, bottom }) => top >= 0 && bottom <= innerHeight;
+  return visible(note.getBoundingClientRect()) && visible(link.getBoundingClientRect());
+})()`, 3000), "320x568: the notice and the whole support link are visible without scrolling");
+await shot("unread card small");
+await size(390, 844);
 await open();
 await tap("คิดมาก");
 await press();
@@ -342,6 +445,7 @@ await size(390, 844);
 
 console.log("a connection that never answers");
 await open();
+check(await page("delete AbortSignal.prototype.reason;return !('reason' in new AbortController().signal)"), "simulate an older phone without AbortSignal.reason");
 card = "stall";
 await tap("ก่อนนอน");
 await press();

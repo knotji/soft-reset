@@ -47,7 +47,7 @@ export async function drawPicture(mood: Mood, card: Card, date: string): Promise
     words = lines(card.words, `600 ${size}px Kodchasan`);
     tiny = lines(card.tiny, `500 ${small}px Kodchasan`);
     tall = 96 + name.length * small * 1.7 + 10 + words.length * size * 1.55 + 60 + small * 1.7 + tiny.length * small * 1.7 + 70;
-  } while (tall > LOWEST - 600 && size > 40);
+  } while (tall > LOWEST - 600 && size > 30);
 
   // Instagram covers the top and the lowest part of a story, so everything stays between them.
   const top = Math.max(600, Math.min(760, LOWEST - tall));
@@ -74,13 +74,13 @@ export async function drawPicture(mood: Mood, card: Card, date: string): Promise
   let at = top + 96 + small * 0.4;
   x.font = `500 ${small}px Kodchasan`;
   for (const line of name) {
-    x.fillText(line, 152, at);
+    x.fillText(line, 152, at, W - 304);
     at += small * 1.7;
   }
   at += 10 + size * 0.85 - small * 0.4;
   x.font = `600 ${size}px Kodchasan`;
   for (const line of words) {
-    x.fillText(line, 152, at);
+    x.fillText(line, 152, at, W - 304);
     at += size * 1.55;
   }
   at += 60 - size * 0.85 + small * 0.4;
@@ -89,7 +89,7 @@ export async function drawPicture(mood: Mood, card: Card, date: string): Promise
   x.font = `500 ${small}px Kodchasan`;
   for (const line of tiny) {
     at += small * 1.7;
-    x.fillText(line, 152, at);
+    x.fillText(line, 152, at, W - 304);
   }
 
   // The way back to the site is a code to scan, since nobody can tap an address inside a picture.

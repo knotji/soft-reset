@@ -1,9 +1,14 @@
 // People who may hurt someone, written the way visitors name them.
-const WHO = "(เขา|แฟน|สามี|ผัว|เมีย|ภรรยา|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|พี่|น้อง|ลุง|ป้า|น้า|อา|ญาติ|ครู|อาจารย์|หัวหน้า|เพื่อน|คนในบ้าน|คนที่บ้าน)";
-const CLOSE = "(แฟน|สามี|ผัว|เมีย|ภรรยา|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|ลุง|ครู)";
+const PARTNER = "(แฟน|สามี|ผัว|เมีย|ภรรยา)(เก่า|ใหม่)?";
+const SIBLING = "(พี่|น้อง)(ชาย|สาว)?";
+const WHO = `(เขา|${PARTNER}|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|${SIBLING}|ลุง|ป้า|น้า|อา|ญาติ|ครู|อาจารย์|หัวหน้า|เพื่อน|คนในบ้าน|คนที่บ้าน)`;
 const ME = "(เรา|ฉัน|หนู|ผม|กู|เค้า)";
+const WHEN = "(ชอบ|มัก|คอย|กำลัง|เพิ่ง|เพิ่งจะ|กำลังจะ|จะ)?(มา)?";
+// A kick in a match or being kicked out of a chat group has a different meaning.
+const KICK = "เตะ(?!บอล|ฟุตบอล|ตะกร้อ|มุม|จุดโทษ|ออกจาก(กลุ่ม|ทีม|ห้อง|แชต|เกม|เซิร์ฟ))";
 // Practice at a club is not a beating.
-const PRACTICE = "(หนัก|ดนตรี|กีฬา|บอล|เต้น|รบ|ใหญ่|วิ่ง|ร้อง|เพลง|มวย|ทีม|ละคร|พูด|สอบ)";
+const PRACTICE = "(ดนตรี|กีฬา|บอล|ฟุตบอล|เต้น|รบ|ใหญ่|วิ่ง|ร้อง|เพลง|มวย|ทีม|ละคร|พูด|สอบ)";
+const HIT = `(ตี|ตบ|ซ้อม(?!${PRACTICE})|${KICK}|ต่อย|ชก)`;
 
 const SIGNS = new RegExp(
   [
@@ -27,7 +32,7 @@ const SIGNS = new RegExp(
     // Being hurt by someone. These words alone are enough, however the sentence is built.
     "ข่มขืน|ลวนลาม|ล่วงละเมิด|อนาจาร",
     `ทำร้ายร่างกาย|ขู่(ว่า)?(จะ)?(ฆ่า|ทำร้าย)|(โดน|ถูก)${WHO}?(ทำร้าย(?!จิตใจ|ความรู้สึก|น้ำใจ|ใจ)|ข่มขืน|ลวนลาม|ล่วงละเมิด|ทุบตี|ตบตี|กระทืบ)`,
-    `(โดน|ถูก)${WHO}(ตี|ตบ|ซ้อม|เตะ|ต่อย)|(โดน|ถูก)ซ้อม(?!${PRACTICE})|${CLOSE}(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)${ME}`
+    `(โดน|ถูก)${WHO}${WHEN}${HIT}|(โดน|ถูก)(ชก|ต่อย|${KICK}|ซ้อม(?!หนัก|${PRACTICE}))|${WHO}${WHEN}${HIT}${ME}`
   ].join("|")
 );
 const SIGNS_IN_ENGLISH =
@@ -36,7 +41,7 @@ const SIGNS_IN_ENGLISH =
 // Heavy words that are usually harmless. They matter only when nobody could read the story.
 // "น้ำตายังไหล" is tears and "ตายาย" is grandparents: neither has the word for dying in it.
 const HEAVY =
-  /(^|[^ำ])ตาย(?!าย)|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม)|\b(die|dead|dying|kill|hopeless|worthless)\b/;
+  /(^|[^ำ])ตาย(?!าย)|ฆ่า|ทำร้าย|เจ็บตัว|หมดหวัง|สิ้นหวัง|ไร้ค่า|ไม่มีค่า|ไร้ความหมาย|ไม่มีความหมาย|เป็นภาระ|ทรมาน|ทนไม่ไหว|อยู่ไม่ไหว|ไม่อยากอยู่|ไม่อยากตื่น|อยากหายไป|ไม่เหลือใคร|ไม่มีใคร(รัก|ต้องการ|สนใจ|เหลือ)|(โดน|ถูก)(ตี|ตบ|ซ้อม(?!ดนตรี))|\b(die|dead|dying|kill|hopeless|worthless)\b/;
 // "เหนื่อยจะตาย" and "หิวแทบตาย" only mean very tired and very hungry.
 const ONLY_A_SAYING = /(จะ|แทบ|แทบจะ|เจียน|ปาง)ตาย(อยู่แล้ว)?/g;
 // But said of oneself or of a time, "จะตาย" is no saying: "คืนนี้เราจะตายแล้ว".
@@ -63,8 +68,7 @@ const HEAVY_TOO = new RegExp(
     "(อยาก|จะ|ไป|เดิน|วิ่ง)ให้รถ(ชน|ทับ)|กรีดอีก|อยากกรีด",
     "ไม่อยู่(แล้ว)?(ทุกคน|ใคร|เขา|แม่|พ่อ)?(ก็)?(คง|น่า)(จะ)?(ดี|สบาย)",
     // Sport, prices, jokes, eggs and mosquitoes are not a beating.
-    "(แฟน|สามี|ผัว|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)(?!กอล์ฟ|ราคา|แบด|บอล|มวย|ยุง|มุก|ไข่|กลอง|เทนนิส|ปิงปอง|มือ|แป้ง|ตั๋ว|เนียน|ความ|โจทย์|ดนตรี|เต้น|ร้อง)",
-    `(เขา|พี่|น้อง|ลุง|ป้า|น้า|อา|ครู|เพื่อน)(ชอบ|มัก|คอย)?(ตี|ตบ|ซ้อม|เตะ|ต่อย)${ME}`,
+    `(${PARTNER}|${SIBLING}|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่)${WHEN}${HIT}(?!กอล์ฟ|ราคา|แบด|บอล|มวย|ยุง|มุก|ไข่|กลอง|เทนนิส|ปิงปอง|มือ|แป้ง|ตั๋ว|เนียน|ความ|โจทย์|ดนตรี|เต้น|ร้อง)`,
     "ขืนใจ|(โดน|ถูก)ปล้ำ|ปลุกปล้ำ|บ้านไม่ปลอดภัย|ไม่กล้ากลับบ้าน",
     "ลาโลก(?!โซเชียล|ออนไลน์)|ตุย(?!แน่)",
     "overdose|\\bkms\\b|(hang|shoot)(ing)?\\s*my\\s?self|tak(e|ing)\\s+my\\s+(own\\s+)?life|end\\s+it(\\s|$)|can'?t\\s+go\\s+on|(don'?t|do\\s+not)\\s+(want|wanna)\\s+(to\\s+)?be\\s+here"
@@ -76,6 +80,8 @@ const HEAVY_TOO = new RegExp(
 const tidy = (text: string) =>
   text
     .replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
+    // Some keyboards and copied text split sara am into two marks, sometimes around a tone mark.
+    .replace(/\u0e4d([\u0e48-\u0e4b]?)\u0e32/g, "$1ำ")
     .replace(/เเ/g, "แ")
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/([\u0e30-\u0e3a\u0e40-\u0e44\u0e47-\u0e4e])\1+/g, "$1")

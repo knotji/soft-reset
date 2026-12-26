@@ -444,6 +444,7 @@ article .go {
   color: var(--ink);
 }
 .sheet[open] {
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -491,6 +492,11 @@ article .go {
 }
 /* Very short phones: the shape must still be on the first screen, because it is the only way forward. */
 @media (max-height: 620px) {
+  /* Keep the whole notice and its phone link in view, even with the longest handwritten card. */
+  .card > .unread {
+    order: -1;
+    margin: 0 0 12px;
+  }
   .ask h1 {
     font-size: 26px;
   }

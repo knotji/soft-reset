@@ -1,5 +1,6 @@
 import { moods } from "@/lib/moods";
 import { rude } from "@/lib/rude";
+import { blockedTopic } from "@/lib/tone";
 
 /** What this heart is like today, the comfort, and one tiny thing to do. */
 export type Card = { name: string; words: string; tiny: string };
@@ -97,14 +98,8 @@ const GARBLED = /(^|[^ก-ฮ])[\u0e31\u0e34-\u0e3a\u0e47]|(^|[^ก-ฮ\u0e31\u0
 // A tired person should never be told to throw away or delete something they may want back.
 const LOSING = /ถังขยะ|(?<![กหส])ลบ/;
 
-// A card never talks about dying or hurting, even to say "don't".
-const DARK = /ตาย|ฆ่า|กรีด|ทำร้าย/;
 // Digits and links have no place on a card. Words typed by the visitor could otherwise put a number on a picture with our name.
 const NOT_A_CARD = /\d{3,}|[๐-๙]{3,}|https?:|www\.|@/;
-
-// Someone in crisis may read "let everything go" as advice to end it. Setting down one heavy thing is fine.
-const GIVING_UP = /(ปล่อย|ทิ้ง|วาง|เลิก|พัก)(มือ|ตัว|วาง)?(จาก|ให้|กับ)?ทุก(อย่าง|สิ่ง|เรื่อง)|(?<!ไม่|ไม่ได้|ไม่ต้อง)ยอมแพ้|(คุณ|ตัวเอง|อยาก|ลอง|ขอ)(ค่อยๆ)?หายไป(?!ไหน)|อยากปล่อยก็ปล่อย|อยู่(ตรงนี้|ที่นี่)?(ต่อ)?ไม่ไหว|ไม่ต้อง(สนใจ|คิด|ทำ|รับรู้)อะไรอีก|ไม่ต้องตื่น|หลับ(ไป)?(ตลอด|ยาว)/;
-const givesUp = (line: string) => GIVING_UP.test(line.replace(/\s+/g, ""));
 
 /**
  * Accepts only short Thai lines, so a rambling or broken answer never reaches the card.
@@ -117,11 +112,12 @@ export function parseAnswer(text: string): Answer {
   } catch {
     throw new Unusable("not JSON");
   }
+  if (typeof data?.needsPerson !== "boolean") throw new Unusable("invalid needsPerson");
   if (data.needsPerson === true) return null;
   const clean = (field: keyof Card, most: number) => {
     const value = data[field];
     const line = typeof value === "string" ? value.replace(/\s*ๆ\s*/g, " ๆ ").replace(/\s+/g, " ").replace(/^["“]|["”.]$/g, "").trim() : "";
-    if (line.length < 6 || line.length > most || !/[ก-ฮ]/.test(line) || /[<>{}#*_`\\A-Za-z]/.test(line) || GARBLED.test(line) || givesUp(line) || DARK.test(line) || NOT_A_CARD.test(line) || rude(line))
+    if (line.length < 6 || line.length > most || !/[ก-ฮ]/.test(line) || /[<>{}#*_`\\A-Za-z]/.test(line) || GARBLED.test(line) || blockedTopic(line) || NOT_A_CARD.test(line) || rude(line))
       throw new Unusable(`unusable ${field}`);
     return line;
   };

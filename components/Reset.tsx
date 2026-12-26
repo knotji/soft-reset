@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Blob from "@/components/Blob";
 import Install, { useOffline } from "@/components/Install";
 import Leave, { useInApp } from "@/components/Leave";
+import { openDialog } from "@/lib/dialog";
 import type { Card } from "@/lib/gemini";
 import { mayNeedPerson, needsPerson } from "@/lib/help";
 import { asData } from "@/lib/inapp";
@@ -18,6 +19,7 @@ import { th } from "@/lib/thai";
 /** `unread` marks a ready-made card given to someone who had typed a story that nobody could read. */
 type Told = Card & { why?: "busy" | "often" | "offline"; unread?: boolean };
 type Kept = { mood: number; told: Told; day: number };
+type Story = { mood: number; text: string };
 type Phase = "home" | "breath" | "card" | "person";
 
 const LAST = "softreset.last";
@@ -27,7 +29,12 @@ const MOST = 200;
 // The server gives up after 20 seconds. A connection that stalls must not leave someone breathing in circles.
 const LONGEST = 25_000;
 // Marks the history entries this page added, so "home" can go back instead of piling up more.
-const OURS = { ours: true };
+// Pass only our own fields. Copying Next's private history state would bypass its URL update.
+const enter = (hash: "#breath" | "#person" | "#card", temporary = false) => {
+  const state = { ours: !location.hash || history.state?.ours === true, temporary };
+  if (location.hash) history.replaceState(state, "", hash);
+  else history.pushState(state, "", hash);
+};
 const WHY = {
   busy: "ตอนนี้ยังเขียนการ์ดใบใหม่ให้ไม่ได้ เลยหยิบใบที่เราเขียนไว้มาให้ก่อน",
   often: "ขอพักเขียนการ์ดสักครู่นะ ระหว่างนี้หยิบใบที่เราเขียนไว้มาให้ก่อน",
@@ -47,8 +54,9 @@ const read = (): Kept | null => {
 const keep = (last: Kept) => {
   try {
     localStorage.setItem(LAST, JSON.stringify(last));
+    return true;
   } catch {
-    /* private mode: the card on screen still works */
+    return false;
   }
 };
 const dateOf = (day: number) => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "long", year: "numeric" }).format(day);
@@ -81,8 +89,11 @@ export default function Reset() {
   const [phase, setPhase] = useState<Phase>("home");
   const [mood, setMood] = useState(0);
   const [text, setText] = useState("");
+  // A draft belongs to the home screen. Only an explicitly submitted story may be repeated from a new card.
+  const [active, setActive] = useState<Story | null>(null);
   const [kept, setKept] = useState<Kept | null>(null);
   const [last, setLast] = useState<Kept | null>(null);
+  const [temporary, setTemporary] = useState<Kept | null>(null);
   const [ready, setReady] = useState(false);
   const asking = useRef<AbortController | null>(null);
   const hurry = useRef<() => void>(() => {});
@@ -100,51 +111,70 @@ export default function Reset() {
     document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
   }, []);
 
-  // The card on screen, for phones that refuse to store anything: closing the picture must still find it.
   const [slow, setSlow] = useState(false);
-  const shown = useRef<Kept | null>(null);
-  // The feeling chosen before an old card was opened: looking at that card must not change it.
-  const before = useRef<number | null>(null);
-  const show = useCallback((next: Kept, isNew = false) => {
-    shown.current = next;
+  const show = (next: Kept, isNew = false) => {
+    if (!isNew) setActive({ mood: next.mood, text: "" });
     setSlow(isNew);
     setKept(next);
-    setMood(next.mood);
     setPhase("card");
-  }, []);
+  };
 
   useEffect(() => tell("open"), []);
 
+  // A failed write leaves the previous card in storage. Keep the newer one available in this tab.
+  const latest = () => {
+    const saved = read();
+    return temporary && (!saved || temporary.day >= saved.day) ? temporary : saved;
+  };
+  const openLast = () => {
+    const card = latest();
+    setLast(card);
+    if (!card) return;
+    enter("#card", card === temporary);
+    go(() => { if (location.hash === "#card") show(card); });
+  };
+  const syncLast = useEffectEvent(() => setLast(latest()));
+
   // The address says which screen is open, so the phone's back button leads home and a refresh stays put.
+  const follow = useEffectEvent(() => {
+    asking.current?.abort();
+    asking.current = null;
+    // Closing the picture stays on the same card, even if a different tab has saved a newer one.
+    if (location.hash === "#card" && phase === "card") return;
+    const card = latest();
+    setLast(card);
+    // Reloading a temporary card loses its in-memory copy. Never substitute the previous card for it.
+    if (location.hash === "#card" && card && (!history.state?.temporary || temporary)) return show(card);
+    setActive(null);
+    if (location.hash === "#person") return setPhase("person");
+    // A refresh in the middle of the breath starts over. Back keeps the draft, "choose again" clears it.
+    if (location.hash) history.replaceState(null, "", "/");
+    if (!fresh.current) return setPhase("home");
+    fresh.current = false;
+    go(() => {
+      setText("");
+      setMood(0);
+      setPhase("home");
+    });
+  });
   useEffect(() => {
-    const follow = () => {
-      asking.current?.abort();
-      const saved = read();
-      setLast(saved);
-      const card = saved ?? shown.current;
-      if (location.hash === "#card" && card) show(card);
-      else if (location.hash === "#person") setPhase("person");
-      else {
-        // A refresh in the middle of the breath starts over.
-        if (location.hash) history.replaceState(null, "", "/");
-        if (!fresh.current) {
-          // Put back once, then forgotten: a feeling chosen later must not be swapped for this one.
-          if (before.current !== null) setMood(before.current);
-          before.current = null;
-          return setPhase("home");
-        }
-        fresh.current = false;
-        go(() => {
-          setText("");
-          setMood(0);
-          setPhase("home");
-        });
-      }
+    const navigate = () => follow();
+    const changed = (event: StorageEvent) => {
+      if (event.key === LAST || event.key === null) syncLast();
     };
-    follow();
-    addEventListener("popstate", follow);
-    return () => removeEventListener("popstate", follow);
-  }, [show, go]);
+    const refresh = () => syncLast();
+    navigate();
+    addEventListener("popstate", navigate);
+    addEventListener("storage", changed);
+    addEventListener("pageshow", refresh);
+    return () => {
+      removeEventListener("popstate", navigate);
+      removeEventListener("storage", changed);
+      removeEventListener("pageshow", refresh);
+      asking.current?.abort();
+      asking.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     scrollTo(0, 0);
@@ -153,7 +183,7 @@ export default function Reset() {
     if (phase !== "home") moved.current = true;
   }, [phase]);
 
-  const look = moods[mood];
+  const look = moods[active?.mood ?? mood];
   useEffect(() => {
     document.documentElement.style.background = look.page;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", look.page);
@@ -164,20 +194,21 @@ export default function Reset() {
     };
   }, [look]);
 
-  const press = async () => {
+  const press = async (story: Story) => {
+    const { mood, text } = story;
+    setActive(story);
     asking.current?.abort();
     const stop = (asking.current = new AbortController());
-    // Left by pressing again or going back. Running out of time is not leaving: that visitor still gets a card.
-    const left = () => asking.current !== stop || (stop.signal.aborted && stop.signal.reason !== "late");
+    // Back or another request replaces the controller. A timeout only aborts the fetch, even without signal.reason.
+    const left = () => asking.current !== stop;
     const person = () => {
-      history.replaceState(history.state, "", "#person");
-      go(() => setPhase("person"));
+      enter("#person");
+      go(() => { if (!left()) setPhase("person"); });
     };
-    if (location.hash) history.replaceState(history.state, "", "#breath");
-    else history.pushState(OURS, "", "#breath");
     if (needsPerson(text) || (grave.current && text.includes(grave.current))) return person();
+    enter("#breath");
     setReady(false);
-    go(() => setPhase("breath"));
+    go(() => { if (!left()) setPhase("breath"); });
 
     const instead = (why: Told["why"]): Told => {
       const cards = spare[mood].filter(({ words }) => words !== kept?.told.words);
@@ -185,7 +216,7 @@ export default function Reset() {
     };
     const breath = Promise.race([wait(IN + OUT), new Promise<void>((resolve) => (hurry.current = resolve))]);
     let told: Told | null;
-    const late = setTimeout(() => stop.abort("late"), LONGEST);
+    const late = setTimeout(() => stop.abort(), LONGEST);
     try {
       const response = await fetch("/api/card", {
         method: "POST",
@@ -195,7 +226,7 @@ export default function Reset() {
       });
       const body = await response.json();
       told = response.ok ? (body.needsPerson ? null : body) : instead(response.status === 429 ? "often" : "busy");
-      if (!told) grave.current = text.trim();
+      if (!left() && !told) grave.current = text.trim();
     } catch {
       if (left()) return;
       told = instead(navigator.onLine ? "busy" : "offline");
@@ -210,9 +241,10 @@ export default function Reset() {
     await breath;
     if (left()) return;
     const next = { mood, told, day: Date.now() };
-    keep(next);
-    history.replaceState(history.state, "", "#card");
-    go(() => show(next, true));
+    const saved = keep(next);
+    setTemporary(saved ? null : next);
+    enter("#card", !saved);
+    go(() => { if (!left()) show(next, true); });
   };
 
   const home = () => {
@@ -267,7 +299,7 @@ export default function Reset() {
         </div>
       )}
 
-      <button className="soft" disabled={phase !== "home" || !able} onClick={() => void press()} aria-hidden={phase !== "home"}>
+      <button className="soft" disabled={phase !== "home" || !able} onClick={() => void press({ mood, text })} aria-hidden={phase !== "home"}>
         <Blob shape={phase === "home" ? shapes[mood] : round} mood={look} slow={phase === "breath"} />
         {phase === "home" && <span style={{ color: look.label }}>{able ? "กดลงมาเบา ๆ".replace(" ๆ", "\u00a0ๆ") : "เลือกที่ใกล้ใจที่สุด"}</span>}
       </button>
@@ -275,7 +307,7 @@ export default function Reset() {
       {phase === "home" && (
         <div className="under">
           {last && (
-            <button className="quiet" onClick={() => ((before.current = mood), history.pushState(OURS, "", "#card"), go(() => show(last)))}>
+            <button className="quiet" onClick={openLast}>
               ดูการ์ดใบล่าสุด
             </button>
           )}
@@ -303,8 +335,11 @@ export default function Reset() {
               <Phrases from={slow ? tinyAt : undefined}>{kept.told.tiny}</Phrases>
             </p>
           </article>
+          {kept === temporary && (
+            <p className="note" role="status">เก็บการ์ดใบนี้ลงเครื่องไม่ได้ ถ้าอยากเก็บไว้ให้บันทึกภาพก่อนปิดหรือโหลดหน้าใหม่นะ</p>
+          )}
           {kept.told.why && (
-            <p className="note">
+            <p className={kept.told.unread ? "note unread" : "note"}>
               <Phrases>{WHY[kept.told.why]}</Phrases>
               {kept.told.unread && (
                 <>
@@ -318,8 +353,8 @@ export default function Reset() {
             </p>
           )}
           <Keep key={kept.day} kept={kept} late={late}>
-            {able && (
-              <button className="quiet" onClick={() => void press()}>
+            {active && (active.mood > 0 || active.text.trim() !== "") && (
+              <button className="quiet" onClick={() => void press(active)}>
                 ขออีกใบ
               </button>
             )}
@@ -418,7 +453,7 @@ function Keep({ kept, late, children }: { kept: Kept; late: string; children: Re
   // The picture is a screen of its own: the phone's back button and Escape close it, and focus returns to the button.
   useEffect(() => {
     if (!showing) return;
-    if (!sheet.current?.open) sheet.current?.showModal();
+    if (sheet.current) openDialog(sheet.current);
     if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, "");
     const close = () => setShowing("");
     addEventListener("popstate", close);

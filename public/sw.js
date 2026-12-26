@@ -2,7 +2,7 @@
  * Opens the app without internet: one copy of "/" and the files it loads. A new card still needs
  * the server.
  */
-const CACHE = "softreset-2";
+const CACHE = "softreset-4";
 // Other pages worth opening without internet. Each is saved beside "/" with the files it loads.
 const PAGES = ["/about"];
 const PATIENCE = 4000;
