@@ -116,7 +116,11 @@ describe("asking for a card", () => {
 describe("someone who needs a person", () => {
   it.each([
     "โดนทำร้าย", "โดนท\u0e4d\u0e32ร้าย", "ท\u0e4d\u0e32ร้ายตัวเอง", "ถูกแฟนชกหน้า", "พ่อกำลังตีหนู", "พ่อก\u0e4d\u0e32ลังตีหนู", "ถูกต่อย", "เขาเพิ่งมาต่อยเรา",
-    "ถูกแฟนเก่าชกหน้า", "โดนพี่ซ้อมทุกวัน", "โดนพี่ชายซ้อมทุกวัน", "ถูกเตะจนล้ม", "โดนเตะที่ท้อง", "ถูก แฟนเก่า ชกหน้า", "พี่สาวตีเรา", "แฟนเก่าต่อยหนู"
+    "ถูกแฟนเก่าชกหน้า", "โดนพี่ซ้อมทุกวัน", "โดนพี่ชายซ้อมทุกวัน", "ถูกเตะจนล้ม", "โดนเตะที่ท้อง", "ถูก แฟนเก่า ชกหน้า", "พี่สาวตีเรา", "แฟนเก่าต่อยหนู",
+    "โดนรุมชกหน้า", "ถูกเพื่อนรุมต่อย", "โดนรุมทุบ", "ถูก เพื่อน รุมกัน เตะ", "พ่อเอาไม้ตีหัวหนู", "โดนทุบหัว", "เพื่อนรุมกระทืบผม", "แฟนเมาแล้วทุบหัวเรา",
+    "มีคนตบหน้าเรา", "โดนแฟนไล่ตี", "อยากให้แม่หยุดตีหนู", "โดนคนแปลกหน้าชก", "เพื่อนมาชกหน้า", "โดนเพื่อนตีตัวออกห่าง แล้วโดนรุมชก", "ถูกแฟนตีความผิดและถูกแฟนตี",
+    "ไม่อยากอยู่ ที่บริษัทนี้ พ่อเอาไม้ตีหัวหนู", "ไม่อยากอยู่ ในโลกนี้แล้ว", "โดนแม่ตี ความเจ็บยังอยู่", "ถูกเพื่อนรุมต่อย ไม่อยากอยู่ ที่บริษัทนี้",
+    "ไม่อยากอยู่ ที่บริษัทนี้ ไม่อยากอยู่แล้ว", "เพื่อนตีหน้าเรา", "เพื่อนซ้อมหน้าห้องแล้วโดนรุมชกหน้า"
   ])(
     "routes %s directly to a person before a provider request or a fallback card",
     async (text) => {
@@ -133,7 +137,10 @@ describe("someone who needs a person", () => {
   );
   it.each([
     "พ่อกำลังตีไข่", "พ่อก\u0e4d\u0e32ลังตีไข่", "เพื่อนตีแบด", "พ่อกำลังชกมวย", "แม่กำลังตบมือ", "โดนซ้อมดนตรีจนดึก",
-    "แฟนเก่าเตะบอล", "พี่ชายซ้อมมวย", "พี่ชายซ้อมฟุตบอล", "น้องสาวซ้อมดนตรี", "ถูกเตะออกจากทีม", "โดนเตะออกจากกลุ่มแชต", "เพื่อนได้เตะมุม"
+    "แฟนเก่าเตะบอล", "พี่ชายซ้อมมวย", "พี่ชายซ้อมฟุตบอล", "น้องสาวซ้อมดนตรี", "ถูกเตะออกจากทีม", "โดนเตะออกจากกลุ่มแชต", "เพื่อนได้เตะมุม",
+    "โดนเพื่อนตีตัวออกห่าง", "ถูกแฟนตีความผิด", "ถูกตีความผิด", "โดนเพื่อนตีเนียนแซงคิว", "เพื่อนรุมตีความโจทย์", "โดนเพื่อนตบมุก",
+    "ไม่อยากอยู่ ที่บริษัทนี้", "ไม่อยากอยู่ที่บริษัทนี้", "ไม่อยากอยู่ ต่อ ที่ทำงาน", "โดนเพื่อนรุมเตะออกจากกลุ่มแชต",
+    "เพื่อนซ้อมหลังเลิกเรียน", "เพื่อนซ้อมหน้ากระจก", "เพื่อนซ้อมหน้าห้อง", "เพื่อนตีหน้าเศร้า", "แม่ตีหน้าเครียด", "เพื่อนตีหน้าไม่รู้ไม่ชี้"
   ])(
     "keeps an everyday story on the usual path: %s",
     (text) => {
@@ -186,7 +193,12 @@ it("never tells a tired reader to let everything go, give up or disappear", () =
 it("keeps dying, hurting, numbers and links off the card", () => {
   for (const words of ["เหนื่อยแทบตายก็พักก่อนนะ", "อย่าทำร้ายตัวเองด้วยคำแรง ๆ เลยนะ", "โทรหา 0812345678 ได้เลยนะ ตอนนี้", "ลองเปิด www.example.com ดูก่อนนะ"])
     expect(() => parseAnswer(JSON.stringify({ ...good, words })), words).toThrow();
-  expect(parseAnswer(JSON.stringify({ ...good, tiny: "นับของสีฟ้ารอบตัวให้ได้ 3 อย่าง" }))).not.toBeNull();
+  expect(parseAnswer(JSON.stringify({ ...good, tiny: "นับของสีฟ้ารอบตัวให้ได้สามอย่าง" }))).not.toBeNull();
+});
+
+it.each(["name", "words", "tiny"])("keeps digits off %s however they are grouped", (field) => {
+  for (const digits of ["00 00 00 00 00", "๐๐-๐๐-๐๐-๐๐-๐๐", "๐0 ๐0 0๐", "3", "๒", "０"])
+    expect(() => parseAnswer(JSON.stringify({ ...good, [field]: `ลองนับให้ถึง ${digits}` })), digits).toThrow();
 });
 
 it("leaves no way to close the story early with quote marks", async () => {
@@ -197,10 +209,11 @@ it("leaves no way to close the story early with quote marks", async () => {
   expect(JSON.parse(String(ask.mock.calls[0][1]?.body)).input[0].text.match(/"""/g)).toHaveLength(2);
 });
 
-it("turns away a tiny step that loses something", () => {
-  for (const tiny of ["ย้ายงานที่ค้างไปไว้ในถังขยะ", "เปิดแชตแล้วลบข้อความนั้น"])
-    expect(() => parseAnswer(JSON.stringify({ ...good, tiny }))).toThrow();
-  expect(parseAnswer(JSON.stringify({ ...good, tiny: "หลบสายตาจากจอสักหนึ่งนาที" }))).not.toBeNull();
+it("turns away a tiny step that loses something or sends it to someone else", () => {
+  for (const tiny of ["ย้ายงานที่ค้างไปไว้ในถังขยะ", "เปิดแชตแล้วลบข้อความนั้น", "ฉีกรูปใบนั้นทิ้งเลย", "ทิ้งจดหมายเก่าไปเลย", "ส่งข้อความนี้ให้หัวหน้าตอนนี้เลย", "ส่งรูปให้เขาดู", "ลองทิ\u200b้งกระดาษใบนั้น"])
+    expect(() => parseAnswer(JSON.stringify({ ...good, tiny })), tiny).toThrow();
+  for (const tiny of ["หลบสายตาจากจอสักหนึ่งนาที", "ทิ้งตัวลงบนโซฟาสักครู่", "ส่งยิ้มให้ตัวเองในกระจก", "วางจดหมายไว้บนโต๊ะสักครู่"])
+    expect(parseAnswer(JSON.stringify({ ...good, tiny })), tiny).not.toBeNull();
 });
 
 it("asks once more after a garbled answer, and never logs what the answer said", async () => {

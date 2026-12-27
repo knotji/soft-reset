@@ -2,7 +2,7 @@
  * Opens the app without internet: one copy of "/" and the files it loads. A new card still needs
  * the server.
  */
-const CACHE = "softreset-4";
+const CACHE = "softreset-5";
 // Other pages worth opening without internet. Each is saved beside "/" with the files it loads.
 const PAGES = ["/about"];
 const PATIENCE = 4000;
@@ -20,8 +20,13 @@ async function keep(response) {
   const wanted = assetsIn(html);
   const pages = [];
   for (const path of PAGES) {
-    const page = await fetch(path).catch(() => null);
-    if (!page?.ok) continue;
+    const page = await fetch(path, { cache: "no-cache" }).catch(() => null);
+    if (!page?.ok) {
+      // On first use, save what we can. On an update, leave the working pair and its files intact.
+      // Rejecting also keeps a new worker from activating over a complete older cache.
+      if (await caches.match(path)) throw new Error("Could not refresh " + path);
+      continue;
+    }
     wanted.push(...assetsIn(await page.clone().text()));
     pages.push([path, page]);
   }

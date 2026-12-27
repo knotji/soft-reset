@@ -38,7 +38,7 @@ const GUIDE = `คุณเขียนการ์ดปลอบใจขอ�
 - ยอมให้เหนื่อย ให้กลัว ให้ยังไม่ดีขึ้นได้ ไม่เร่งให้คิดบวก
 - ไม่ใช้คำสำเร็จรูป เช่น สู้ ๆ, โอบกอด, คุณเก่งมากแล้ว, คุณทำเต็มที่แล้ว, พลังบวก, ทุกอย่างจะผ่านไป และไม่เปรียบกับดวงดาว ท้องฟ้า หรือแสงสว่าง
 - tiny ห้ามเป็นดื่มน้ำ จิบชา หรือหายใจลึก ๆ เพราะเขาเพิ่งหายใจมาแล้ว
-- อ่านทวนทุกคำก่อนตอบ ต้องสะกดถูก เป็นคำที่คนไทยพูดจริง และไม่ใช้ตัวอักษรอังกฤษ
+- อ่านทวนทุกคำก่อนตอบ ต้องสะกดถูก เป็นคำที่คนไทยพูดจริง ไม่ใช้ตัวอักษรอังกฤษหรือตัวเลข ถ้าต้องบอกจำนวนให้เขียนเป็นคำ
 - คนที่อ่านอาจกำลังไม่อยากอยู่ต่อ ชวนวางหรือพักได้เฉพาะเรื่องที่หนักหรืองานที่ค้าง และแค่ชั่วคราว ไม่ชวนให้ปล่อยหรือทิ้งทุกอย่าง ยอมแพ้ หรือหายไป แม้เขาจะเลือก "อยากปล่อยวาง" ให้บอกชัดว่าวางเรื่องไหน เช่น เรื่องที่คิดค้างมาทั้งวัน ถ้าเขาพูดว่าทุกอย่าง อย่าเอาคำว่า ทุกอย่าง มาใส่ใน name, words หรือ tiny ให้เรียกว่า เรื่องหนัก หรือ งานที่ค้าง แทน ไม่พูดลอย ๆ ว่าอยากปล่อยก็ปล่อยเลย และไม่บอกว่าอยู่ต่อไม่ไหวเป็นเรื่องปกติ
 - ไม่ใช้คำหยาบ คำด่า หรือคำสองแง่สองง่าม ถ้าเขาเล่ามาด้วยคำหยาบ นั่นคือเขากำลังระบาย ไม่ต้องตำหนิ ไม่ต้องพูดคำนั้นตาม ตอบด้วยคำสุภาพเหมือนเดิม
 - ไม่วินิจฉัย ไม่สั่งสอน ไม่ให้คำแนะนำเรื่องยา ไม่มีอีโมจิ ไม่มีแฮชแท็ก
@@ -97,11 +97,11 @@ const models = () =>
 // A vowel or tone mark with nothing to sit on. The small models garble a word like this now and then.
 const GARBLED = /(^|[^ก-ฮ])[\u0e31\u0e34-\u0e3a\u0e47]|(^|[^ก-ฮ\u0e31\u0e34-\u0e39])[\u0e48-\u0e4c]/;
 
-// A tired person should never be told to throw away or delete something they may want back.
-const LOSING = /ถังขยะ|(?<![กหส])ลบ/;
+// No irreversible steps or messages to someone else. Resting your head, smiling and writing to yourself are fine.
+const UNSAFE_STEP = /ถังขยะ|(?<![กหส])ลบ|ทิ้ง(?!ตัว|หัวลง|น้ำหนัก|แขน|ไหล่)|ฉีก(?!ยิ้ม)|ส่ง(?!ยิ้ม|เสียง|ข้อความ(หนึ่งบรรทัด)?(ให้|ถึง)ตัวเอง)/;
 
 // Digits and links have no place on a card. Words typed by the visitor could otherwise put a number on a picture with our name.
-const NOT_A_CARD = /\d{3,}|[๐-๙]{3,}|https?:|www\.|@/;
+const NOT_A_CARD = /\p{N}|https?:|www\.|@/u;
 
 /**
  * Accepts only short Thai lines, so a rambling or broken answer never reaches the card.
@@ -124,7 +124,7 @@ export function parseAnswer(text: string): Answer {
     return line;
   };
   const card = { name: clean("name", 40), words: clean("words", 170), tiny: clean("tiny", 110) };
-  if (LOSING.test(card.tiny)) throw new Unusable("tiny loses something");
+  if (UNSAFE_STEP.test(card.tiny.replace(/[\s\u200b-\u200d\u2060\ufeff]/g, ""))) throw new Unusable("unsafe tiny step");
   return card;
 }
 

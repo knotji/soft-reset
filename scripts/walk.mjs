@@ -268,9 +268,23 @@ await until("document.querySelector('dialog.sheet[open]')", 3000);
 await page("history.back()");
 check((await until("!document.querySelector('dialog.sheet')", 2000)) && (await screen()) === "card", "the back button closes it too");
 
+await tap("เก็บการ์ดไว้");
+await until("document.querySelector('dialog.sheet[open]') && history.state?.sheet", 3000);
+await page("window.beforePictureReload=true");
+await send("Page.reload");
+check(await until("!window.beforePictureReload && !history.state?.sheet && document.querySelector('main.card')", 5000), "reloading a picture returns to the card's own history step");
+await tap("ขออีกใบ");
+check(await toCard(), "another card opens after the picture reload");
+await tap("เลือกใหม่");
+check(await until("document.querySelector('main.home')", 3000), "choosing again once goes all the way home");
+
+await page(`const saved=JSON.parse(localStorage.getItem('softreset.last'));
+  localStorage.setItem('softreset.last',JSON.stringify({...saved,day:1e16}));
+  history.pushState({ours:true},'','#card');window.beforeBadDate=true`);
+await send("Page.reload");
+check(await until("!window.beforeBadDate && !location.hash && document.querySelector('main.home .under [role=status]')", 5000), "an out-of-range date returns home with a notice");
+
 console.log("the words arrive in turn");
-await page("history.back()");
-await until("document.querySelector('main.home')", 3000);
 await tap("ก่อนนอน");
 await press();
 await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000);
@@ -364,7 +378,8 @@ console.log("words that need a person");
 const personScreen = "location.hash === '#person' && document.querySelector('main.person')";
 for (const [story, reply] of [
   ["โดนท\u0e4d\u0e32ร้าย", { status: 503, body: {} }], ["ถูกแฟนชกหน้า", { status: 429, body: {} }], ["พ่อกำลังตีหนู", "stall"], ["ถูกต่อย", "fail"],
-  ["ถูกแฟนเก่าชกหน้า", { status: 429, body: {} }], ["โดนพี่ชายซ้อมทุกวัน", { status: 503, body: {} }], ["ถูกเตะจนล้ม", "stall"], ["โดนเตะที่ท้อง", "fail"]
+  ["ถูกแฟนเก่าชกหน้า", { status: 429, body: {} }], ["โดนพี่ชายซ้อมทุกวัน", { status: 503, body: {} }], ["ถูกเตะจนล้ม", "stall"], ["โดนเตะที่ท้อง", "fail"],
+  ["โดนรุมชกหน้า", { status: 503, body: {} }], ["ถูกเพื่อนรุมต่อย", { status: 429, body: {} }], ["พ่อเอาไม้ตีหัวหนู", "fail"]
 ]) {
   await open();
   card = reply;

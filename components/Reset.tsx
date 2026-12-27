@@ -45,7 +45,9 @@ const read = (): Kept | null => {
   try {
     const last = JSON.parse(localStorage.getItem(LAST) ?? "null") as Kept | null;
     const lines = [last?.told?.name, last?.told?.words, last?.told?.tiny];
-    return last && Number.isInteger(last.mood) && last.mood in moods && Number.isFinite(last.day) && lines.every((line) => typeof line === "string" && line) ? last : null;
+    // Even a finite number can be outside the range Intl.DateTimeFormat can display.
+    if (!last || !Number.isFinite(last.day) || !Number.isFinite(new Date(last.day).getTime())) return null;
+    return Number.isInteger(last.mood) && last.mood in moods && lines.every((line) => typeof line === "string" && line) ? last : null;
   } catch {
     return null;
   }
@@ -93,6 +95,7 @@ export default function Reset() {
   const [active, setActive] = useState<Story | null>(null);
   const [kept, setKept] = useState<Kept | null>(null);
   const [last, setLast] = useState<Kept | null>(null);
+  const [missing, setMissing] = useState(false);
   const [temporary, setTemporary] = useState<Kept | null>(null);
   const [ready, setReady] = useState(false);
   const asking = useRef<AbortController | null>(null);
@@ -102,6 +105,7 @@ export default function Reset() {
   const grave = useRef("");
   const fresh = useRef(false);
   const moved = useRef(false);
+  const closingPicture = useRef(false);
   useOffline();
 
   /** The shape glides to its new place where the browser can do that, and simply appears there where it cannot. */
@@ -129,6 +133,7 @@ export default function Reset() {
   const openLast = () => {
     const card = latest();
     setLast(card);
+    setMissing(!card);
     if (!card) return;
     enter("#card", card === temporary);
     go(() => { if (location.hash === "#card") show(card); });
@@ -139,10 +144,19 @@ export default function Reset() {
   const follow = useEffectEvent(() => {
     asking.current?.abort();
     asking.current = null;
+    // Reload or Forward can land on a picture whose in-memory dialog no longer exists.
+    // Return to its card before "another" can overwrite this extra step in history.
+    if (location.hash === "#card" && history.state?.sheet) {
+      if (!closingPicture.current) history.back();
+      closingPicture.current = true;
+      return;
+    }
+    closingPicture.current = false;
     // Closing the picture stays on the same card, even if a different tab has saved a newer one.
     if (location.hash === "#card" && phase === "card") return;
     const card = latest();
     setLast(card);
+    setMissing(location.hash === "#card" && !card);
     // Reloading a temporary card loses its in-memory copy. Never substitute the previous card for it.
     if (location.hash === "#card" && card && (!history.state?.temporary || temporary)) return show(card);
     setActive(null);
@@ -306,6 +320,7 @@ export default function Reset() {
 
       {phase === "home" && (
         <div className="under">
+          {missing && !last && <p className="note" role="status">เปิดการ์ดใบล่าสุดไม่ได้ ลองเริ่มใหม่อีกครั้งนะ</p>}
           {last && (
             <button className="quiet" onClick={openLast}>
               ดูการ์ดใบล่าสุด
