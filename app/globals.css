@@ -101,8 +101,11 @@ main {
   text-wrap: balance;
 }
 .tiny a {
-  margin: 0 -10px;
-  padding: 15px 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  vertical-align: middle;
+  padding: 0 10px;
 }
 .leave {
   margin-bottom: 14px;
@@ -177,7 +180,7 @@ a.go {
   line-height: 1.6;
   text-wrap: pretty;
 }
-/* Who reads what is typed: said when the typing starts. */
+/* Picking a mood alone also sends information to the reader. */
 #where {
   min-height: 3.2em;
   visibility: hidden;
@@ -186,10 +189,12 @@ a.go {
     opacity 0.4s,
     visibility 0.4s;
 }
+#where[data-picked="true"],
 textarea:focus ~ #where,
 textarea:not(:placeholder-shown) ~ #where {
   visibility: visible;
   opacity: 1;
+  transition: none;
 }
 .ask .count {
   margin-top: 4px;
@@ -387,8 +392,18 @@ article + .note {
   margin-top: 14px;
   text-align: center;
 }
-/* Phone numbers are easy to hit: the touch area grows, the line of text stays where it is. */
-article a,
+/* Each phone link owns its row, even when the text wraps. */
+.contacts {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.contacts a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  text-underline-offset: 4px;
+}
 .note a {
   margin: 0 -11px;
   padding: 13px 11px;

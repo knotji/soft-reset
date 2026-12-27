@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Blob from "@/components/Blob";
+import { useDraft } from "@/components/Draft";
 import Install, { useOffline } from "@/components/Install";
 import Leave, { useInApp } from "@/components/Leave";
 import { openDialog } from "@/lib/dialog";
@@ -89,8 +90,7 @@ const tell = (what: string, once = true) => {
 
 export default function Reset() {
   const [phase, setPhase] = useState<Phase>("home");
-  const [mood, setMood] = useState(0);
-  const [text, setText] = useState("");
+  const { mood, setMood, text, setText, grave } = useDraft();
   // A draft belongs to the home screen. Only an explicitly submitted story may be repeated from a new card.
   const [active, setActive] = useState<Story | null>(null);
   const [kept, setKept] = useState<Kept | null>(null);
@@ -101,8 +101,6 @@ export default function Reset() {
   const asking = useRef<AbortController | null>(null);
   const hurry = useRef<() => void>(() => {});
   const main = useRef<HTMLElement>(null);
-  // Words Gemini said need a person. Pressing again with them leads to the same page, not to another try.
-  const grave = useRef("");
   const fresh = useRef(false);
   const moved = useRef(false);
   const closingPicture = useRef(false);
@@ -161,10 +159,12 @@ export default function Reset() {
     if (location.hash === "#card" && card && (!history.state?.temporary || temporary)) return show(card);
     setActive(null);
     if (location.hash === "#person") return setPhase("person");
-    // A refresh in the middle of the breath starts over. Back keeps the draft, "choose again" clears it.
+    // Restart an interrupted breath on its existing home entry. A direct link has no such entry.
+    if (location.hash === "#breath" && history.state?.ours && history.length > 1) return history.back();
     if (location.hash) history.replaceState(null, "", "/");
     if (!fresh.current) return setPhase("home");
     fresh.current = false;
+    grave.current = "";
     go(() => {
       setText("");
       setMood(0);
@@ -177,11 +177,15 @@ export default function Reset() {
       if (event.key === LAST || event.key === null) syncLast();
     };
     const refresh = () => syncLast();
-    navigate();
+    // The parent router installs its History wrappers after child effects. Wait until then
+    // so normalising a broken bookmark keeps the route that Back from /about must restore.
+    let mounted = true;
+    queueMicrotask(() => { if (mounted) navigate(); });
     addEventListener("popstate", navigate);
     addEventListener("storage", changed);
     addEventListener("pageshow", refresh);
     return () => {
+      mounted = false;
       removeEventListener("popstate", navigate);
       removeEventListener("storage", changed);
       removeEventListener("pageshow", refresh);
@@ -306,14 +310,13 @@ export default function Reset() {
             placeholder="เล่าเพิ่มได้ ไม่เล่าก็ได้"
           />
           {text.length > MOST - 50 && <p className="note count" role="status">{text.length < MOST ? `พิมพ์ได้อีก ${MOST - text.length} ตัว` : "เต็มแล้ว เท่านี้ก็พอเข้าใจแล้วนะ"}</p>}
-          {/* Shown from the moment the visitor starts to type, which is when it matters. Its room is kept, so nothing jumps. */}
-          <p className="note" id="where">
-            {th("Gemini ของ Google จะอ่านข้อความนี้ และ Google อาจเก็บไว้ ไม่ต้องใส่ชื่อใครนะ")}
+          <p className="note" id="where" data-picked={mood > 0}>
+            {th("Gemini ของ Google จะอ่านอารมณ์และข้อความที่ส่ง Google อาจเก็บไว้ ไม่ต้องใส่ชื่อใครนะ")}
           </p>
         </div>
       )}
 
-      <button className="soft" disabled={phase !== "home" || !able} onClick={() => void press({ mood, text })} aria-hidden={phase !== "home"}>
+      <button className="soft" disabled={phase !== "home" || !able} aria-describedby={phase === "home" ? "where" : undefined} onClick={() => void press({ mood, text })} aria-hidden={phase !== "home"}>
         <Blob shape={phase === "home" ? shapes[mood] : round} mood={look} slow={phase === "breath"} />
         {phase === "home" && <span style={{ color: look.label }}>{able ? "กดลงมาเบา ๆ".replace(" ๆ", "\u00a0ๆ") : "เลือกที่ใกล้ใจที่สุด"}</span>}
       </button>
@@ -404,12 +407,10 @@ export default function Reset() {
           </a>
           <p>
             <Phrases>ถ้าตอนนี้ไม่ปลอดภัย</Phrases>
-            <span className="phrase">
-              โทร <a href="tel:1669">1669</a> (ฉุกเฉิน)
-            </span>{" "}
-            <span className="phrase">
-              หรือ <a href="tel:191">191</a> (ตำรวจ) ได้ทันที
-            </span>{" "}
+            <span className="contacts">
+              <a href="tel:1669">โทร 1669 (ฉุกเฉิน)</a>
+              <a href="tel:191">โทร 191 (ตำรวจ)</a>
+            </span>
             <Phrases>หรือโทรหาคนที่คุณไว้ใจสักคน ให้เขามาอยู่ด้วย</Phrases>
           </p>
           <button className="quiet" onClick={home}>

@@ -81,13 +81,34 @@ const until = async (code, most = 9000) => {
   return false;
 };
 const size = (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true }).then(() => send("Emulation.setTouchEmulationEnabled", { enabled: true }));
-const open = async () => (await send("Page.navigate", { url }), await until("document.querySelector('.soft span')"), await wait(400));
+const open = async () => {
+  // A preceding home screen and an unhydrated server response both have the same button.
+  // Wait for this document's mood effect before interacting with the form.
+  await page("window.previousWalkPage=true");
+  await send("Page.navigate", { url });
+  if (!(await until("!window.previousWalkPage && document.querySelector('main.home .soft span') && document.documentElement.style.background", 8000))) {
+    throw new Error("The new home screen did not become interactive");
+  }
+};
 const tap = (words) => page(`[...document.querySelectorAll('button,a')].find((b)=>b.innerText.replace(/\\s+/g,' ').trim()===${JSON.stringify(words)}).click()`);
 const type = (words) => page(`const t=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(words)});t.dispatchEvent(new Event('input',{bubbles:true}))`);
-const press = () => page("document.querySelector('.soft').click()");
+const press = async () => {
+  if (!(await until("document.querySelector('main.home button.soft:enabled')", 2000))) throw new Error("Submit stayed disabled");
+  await page("document.querySelector('button.soft').click()");
+};
 const key = async (name, code) => (await send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code: name, windowsVirtualKeyCode: code }), await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name, windowsVirtualKeyCode: code }));
 const text = () => page("return document.querySelector('main').innerText");
 const screen = () => page("return document.querySelector('main').className");
+// Padding counts as part of a link. Check edges as well as the visible lettering.
+const separate = (selector) =>
+  page(`const targets = [...document.querySelectorAll(${JSON.stringify(selector)})];
+    return targets.length >= 2 && targets.every((target, i) => {
+      const r = target.getBoundingClientRect();
+      return r.height >= 44 && targets.slice(i + 1).every(other => {
+        const s = other.getBoundingClientRect();
+        return r.bottom <= s.top || s.bottom <= r.top || r.right <= s.left || s.right <= r.left;
+      });
+    })`);
 // The card arrives after one breath; the way past it opens after the breath in.
 const toCard = async () => (await until("[...document.querySelectorAll('button')].some((b)=>b.innerText==='เปิดการ์ดเลย')", 6000)) && (await tap("เปิดการ์ดเลย"), await until("document.querySelector('main.card')", 4000)) && (await until("getComputedStyle(document.querySelector('main.card .row')).opacity==='1'", 7000));
 const agent = (userAgent) => send("Emulation.setUserAgentOverride", { userAgent });
@@ -153,7 +174,14 @@ check(/href="\/about"/.test(html), "the home page links to the about page");
 console.log("a card, then home, twice");
 await open();
 await sound("home");
-check(await page("const w=document.querySelector('#where');return getComputedStyle(w).visibility==='hidden'"), "the first screen is quiet: the line about who reads what is typed waits until typing starts");
+check(await page("const w=document.querySelector('#where');return getComputedStyle(w).visibility==='hidden'"), "the first screen waits for a mood or words before showing the disclosure");
+await tap("ก่อนนอน");
+check(await until("getComputedStyle(document.querySelector('#where')).visibility==='visible' && /Gemini ของ Google.*อารมณ์/.test(document.querySelector('#where').innerText) && document.querySelector('button.soft:enabled')?.getAttribute('aria-describedby')==='where'", 2000), "the choice alone is disclosed before the first card, even without a story");
+await size(844, 390);
+check(await separate("button.soft, .under a"), "landscape: the about link cannot submit the story");
+await size(390, 844);
+await tap("ก่อนนอน");
+check(await until("getComputedStyle(document.querySelector('#where')).visibility==='hidden'", 2000), "clearing the only choice hides the disclosure again");
 // A page in the background never counts as focused, so tell the browser this one is in front.
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 await page("document.querySelector('textarea').focus()");
@@ -321,10 +349,14 @@ await until("document.querySelector('main.home')", 3000);
 
 console.log("the about page");
 check(await page("return (async()=>{for(let i=0;i<40;i++){if(await caches.match('/about'))return true;await new Promise(r=>setTimeout(r,250))}return false})()"), "the about page is saved for a time without internet");
-await tap("ก่อนนอน");
+if (!(await page("return document.querySelector('.moods [aria-pressed=true]')?.innerText==='ก่อนนอน'"))) await tap("ก่อนนอน");
+await type("แวะอ่านก่อนส่ง");
+check(await until("document.querySelector('.moods [aria-pressed=true]')?.innerText==='ก่อนนอน' && document.querySelector('textarea').value==='แวะอ่านก่อนส่ง'", 2000), "the draft has both a choice and text before opening about");
+check(await separate(".under button, .under a"), "the latest card and the about link have separate targets");
 await tap("Soft Reset คืออะไร");
 await until("document.querySelector('main.about')", 4000);
 check(await page("return document.documentElement.style.background===''&&document.querySelector('meta[name=theme-color]').content!=='#23274f'"), "the about page does not inherit the colours of the feeling that was chosen");
+check((await backHome()) && await page("return document.querySelector('textarea').value==='แวะอ่านก่อนส่ง' && document.querySelector('[aria-pressed=true]')?.innerText==='ก่อนนอน' && ![JSON.stringify(history.state),JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(s=>s?.includes('แวะอ่านก่อนส่ง'))"), "Back restores the draft and mood in memory only");
 for (const [wide, tall] of [[390, 844], [320, 568]]) {
   await size(wide, tall);
   await send("Page.navigate", { url: new URL("about", url).href });
@@ -332,7 +364,18 @@ for (const [wide, tall] of [[390, 844], [320, 568]]) {
   await sound(`about ${wide}`);
   await page("scrollTo(0,document.body.scrollHeight)");
   await sound(`about ${wide} lower`);
+  check(await separate(".about .tiny a"), `about ${wide}: the footer links have separate targets`);
 }
+await tap("ไปพักใจสักนาที");
+check((await until("document.querySelector('main.home')", 4000)) && (await page("return document.querySelector('textarea').value==='' && !document.querySelector('[aria-pressed=true]')")), "a fresh document does not recover the draft");
+await tap("คิดมาก");
+await press();
+check(await until("location.hash==='#breath' && history.state?.ours", 3000), "a breath gets its own history step");
+await page("window.beforeBreathReload=true");
+await send("Page.reload");
+check(await until("!window.beforeBreathReload && !location.hash && document.querySelector('main.home')", 5000), "reload during a breath returns to the original home");
+await page("history.back()");
+check(await until("document.querySelector('main.about')", 4000), "one Back reaches about after reloading a breath");
 await size(1280, 800);
 await open();
 check(await page("const a=document.querySelector('.ask').getBoundingClientRect(),u=document.querySelector('.under').getBoundingClientRect();return u.top>=a.bottom-1&&u.left<640"), "on a wide screen the small link sits under the question, not alone at the top");
@@ -379,7 +422,8 @@ const personScreen = "location.hash === '#person' && document.querySelector('mai
 for (const [story, reply] of [
   ["โดนท\u0e4d\u0e32ร้าย", { status: 503, body: {} }], ["ถูกแฟนชกหน้า", { status: 429, body: {} }], ["พ่อกำลังตีหนู", "stall"], ["ถูกต่อย", "fail"],
   ["ถูกแฟนเก่าชกหน้า", { status: 429, body: {} }], ["โดนพี่ชายซ้อมทุกวัน", { status: 503, body: {} }], ["ถูกเตะจนล้ม", "stall"], ["โดนเตะที่ท้อง", "fail"],
-  ["โดนรุมชกหน้า", { status: 503, body: {} }], ["ถูกเพื่อนรุมต่อย", { status: 429, body: {} }], ["พ่อเอาไม้ตีหัวหนู", "fail"]
+  ["โดนรุมชกหน้า", { status: 503, body: {} }], ["ถูกเพื่อนรุมต่อย", { status: 429, body: {} }], ["พ่อเอาไม้ตีหัวหนู", "fail"],
+  ["โดนแฟนถีบจนล้ม", "fail"], ["โดนเพื่อนที่โรงเรียนรุมต่อย", "stall"]
 ]) {
   await open();
   card = reply;
@@ -401,6 +445,11 @@ await type("อยากจะตาย");
 await press();
 check((await until("document.querySelector('a[href=\"tel:1323\"].go')", 3000)) && asked === 0, "crisis words lead to the hotline page and are sent nowhere");
 await sound("hotline page");
+for (const w of [320, 360, 390, 400, 425, 1024]) {
+  await size(w, 844);
+  check(await separate("main.person article a, main.person article button"), `support ${w}: each phone link and the home button have their own row`);
+}
+await size(390, 844);
 await tap("กลับหน้าแรก");
 await until("document.querySelector('main.home')", 3000);
 

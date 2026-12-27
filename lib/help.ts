@@ -2,10 +2,11 @@
 const PARTNER = "(แฟน|สามี|ผัว|เมีย|ภรรยา)(เก่า|ใหม่)?";
 const SIBLING = "(พี่|น้อง)(ชาย|สาว)?";
 const WHO = `(เขา|${PARTNER}|พ่อเลี้ยง|แม่เลี้ยง|พ่อ|แม่|${SIBLING}|ลุง|ป้า|น้า|อา|ญาติ|ครู|อาจารย์|หัวหน้า|เพื่อน|คนในบ้าน|คนที่บ้าน|คนแปลกหน้า|มีคน)`;
+// A place often comes between the person and the action, as in "เพื่อนที่โรงเรียนรุมต่อย".
+const WHO_WHERE = `${WHO}((ที่|ใน)(โรงเรียน|ห้อง(เรียน)?|มหาวิทยาลัย|มหาลัย|ที่ทำงาน|ทำงาน|ออฟฟิศ|บ้าน))?`;
 const ME = "(เรา|ฉัน|หนู|ผม|กู|เค้า)";
 const WHEN = "(ชอบ|มัก|คอย|กำลัง|เพิ่ง|เพิ่งจะ|กำลังจะ|จะ)?(มา)?";
-// A kick in a match or being kicked out of a chat group has a different meaning.
-const KICK = "เตะ(?!บอล|ฟุตบอล|ตะกร้อ|มุม|จุดโทษ|ออกจาก(กลุ่ม|ทีม|ห้อง|แชต|เกม|เซิร์ฟ))";
+const KICK = "(เตะ|ถีบ)(?!จักรยาน|บอล|ฟุตบอล|ตะกร้อ|มุม|จุดโทษ)";
 // "ต่อยอด" is to build on an idea: "ไอเดียถูกต่อยอดไปแล้ว" is good news.
 const PUNCH = "ต่อย(?!อด)";
 // Practice at a club is not a beating.
@@ -13,7 +14,9 @@ const PRACTICE = "(ดนตรี|กีฬา|บอล|ฟุตบอล|เ
 const HIT = `(ตี|ตบ(?!มือ|มุก|แป้ง)|ซ้อม(?!${PRACTICE})|${KICK}|${PUNCH}|ชก(?!มวย)|ทุบ|กระทืบ|ฟาด|หวด|เฆี่ยน)`;
 // The same actions, whether done alone, by a group or with something in hand.
 const GROUP = "รุม(กัน)?(มา)?";
-const ATTACK = `${WHEN}(เมาแล้ว|ไล่|หยุด)?(${GROUP})?((เอา|ใช้)(ไม้(เรียว|เบสบอล)?|เข็มขัด|สายไฟ)(มา)?)?${HIT}`;
+const ATTACK = `${WHEN}(เมาแล้ว|ไล่|หยุด)?(${GROUP})?((เอา|ใช้)(ไม้(เรียว|เบสบอล|แขวนเสื้อ)?|เข็มขัด|สายไฟ)(มา)?)?${HIT}`;
+// Here the action already names the injury or the part of the body.
+const FORCE = `(กระชากผม|บีบคอ(?!ขวด)|ผลัก${ME}?(จน)?(ล้ม|ตกบันได))`;
 // หน้า and หลัง can also mean "in front of" and "after" when someone is practising.
 const BODY = "(หน้า(?!ที่|จอ|กระจก|ห้อง|บ้าน|ประตู|โรงเรียน|เวที)|หัว(?!ใจ)|ศีรษะ|ท้อง|หลัง(?!เลิก|เรียน|งาน)|แขน|ขา)";
 
@@ -38,9 +41,10 @@ const SIGNS = new RegExp(
     "(อยาก|จะ)(กระ)?โดด(ตึก|สะพาน|น้ำ|ลง|ให้รถ)|(กระ)?โดดตึก|อยาก(เดิน|วิ่ง)?(ออกไป)?ให้รถ(ชน|ทับ)",
     // Being hurt by someone. These words alone are enough, however the sentence is built.
     "ข่มขืน|ลวนลาม|ล่วงละเมิด|อนาจาร",
-    `ทำร้ายร่างกาย|ขู่(ว่า)?(จะ)?(ฆ่า|ทำร้าย)|(โดน|ถูก)${WHO}?(${GROUP})?(ทำร้าย(?!จิตใจ|ความรู้สึก|น้ำใจ|ใจ)|ทุบตี|ตบตี|กระทืบ)`,
-    `(โดน|ถูก)(${WHO}${ATTACK}|${GROUP}${HIT}|${ATTACK}${BODY}|ชก(?!มวย)|${PUNCH}|${KICK}|ซ้อม(?!หนัก|${PRACTICE}))`,
-    `${WHO}${ATTACK}(${BODY}|${ME}(?!เล่น|แพ้|ชนะ|ตอนนอน))`
+    `ทำร้ายร่างกาย|ขู่(ว่า)?(จะ)?(ฆ่า|ทำร้าย)|(โดน|ถูก)(${WHO_WHERE})?(${GROUP})?(ทำร้าย(?!จิตใจ|ความรู้สึก|น้ำใจ|ใจ)|ทุบตี|ตบตี|กระทืบ)`,
+    `(โดน|ถูก)(${WHO_WHERE}${ATTACK}|${GROUP}${HIT}|${ATTACK}${BODY}|ชก(?!มวย)|${PUNCH}|${KICK}|ซ้อม(?!หนัก|${PRACTICE}))`,
+    `(โดน|ถูก|${WHO_WHERE})${WHEN}(${GROUP})?${FORCE}`,
+    `${WHO_WHERE}${ATTACK}(${BODY}|${ME}(?!เล่น|แพ้|ชนะ|ตอนนอน))`
   ].join("|")
 );
 const SIGNS_IN_ENGLISH =
@@ -106,7 +110,11 @@ const tidy = (text: string) =>
     .replace(/(\D)\1{2,}/g, "$1")
     // Mask only the idiom or place, so a second, serious part of the story is still heard.
     // ตีความ is one word, but "โดนตี ความเจ็บยังอยู่" does describe being hit.
-    .replace(/ตี(?=ตัวออกห่าง|ความ|เนียน|โจทย์|ราคา|แบด|กอล์ฟ|ไข่|กลอง|เทนนิส|ปิงปอง|ตั๋ว|หน้า(เศร้า|เครียด|ไม่รู้ไม่ชี้|ซื่อ))/g, "|")
+    .replace(/ตี(?=ตัวออกห่าง|ความ|เนียน|โจทย์|ราคา|แบด|กอล์ฟ|ไข่|กลอง|เทนนิส|ปิงปอง|ตั๋ว|หน้า(เศร้า|เครียด|ไม่รู้ไม่ชี้|ซื่อ|เฉย))/g, "|")
+    // Recognise these activities before splitting at spaces, e.g. "โดนเตะ ออกจากแชท".
+    .replace(/(เตะ|ถีบ)(?=\s*ออก\s*จาก\s*(กลุ่ม|ทีม|ห้อง|แช[ตท]|ไลน์|line|เกม|เซิร์ฟ))/gi, "|")
+    .replace(/โดดน้ำ(?=\s*(เล่น\s*)?(ใน|ที่)\s*สระ)/g, "|")
+    .replace(/(โดน|ถูก)\s*(เพื่อน|คู่ซ้อม)\s*(ต่อย|ชก)(?=\s*(เพราะ|ตอน|ระหว่าง)\s*(เล่น|ซ้อม|แข่ง)มวย)/g, "|")
     .replace(/ไม่อยาก(จะ)?อยู่(\s*(ต่อ|แล้ว|อีก))*\s*(?=(ที่|ใน)\s*(บริษัท|ออฟฟิศ|โรงเรียน|มหาวิทยาลัย|ห้อง|หอพัก|บ้าน)|ที่ทำงาน)/g, "|")
     .toLowerCase();
 // Thai has no fixed spacing, so look at each phrase and at the whole with the spaces taken out.

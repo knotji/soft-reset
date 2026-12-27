@@ -4,6 +4,7 @@ import "@fontsource/kodchasan/thai-500.css";
 import "@fontsource/kodchasan/latin-600.css";
 import "@fontsource/kodchasan/latin-500.css";
 import { siteDescription, siteName, siteSearch, siteTitle, siteUrl } from "@/lib/site";
+import { DraftProvider } from "@/components/Draft";
 import "./globals.css";
 
 const image = { url: "/preview.jpg", width: 1200, height: 630, alt: siteName };
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="th">
-      <body>{children}</body>
+      <body><DraftProvider>{children}</DraftProvider></body>
     </html>
   );
 }
